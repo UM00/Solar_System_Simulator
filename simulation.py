@@ -33,8 +33,10 @@ import numpy as np
 from body import Body
 from integrator import velocity_verlet_step
 from physics import (
+    G,
     accelerations,
     accelerations_from,
+    relativity_correction,
     total_angular_momentum,
     total_energy,
     total_momentum,
@@ -57,6 +59,10 @@ class Simulation:
         self.dt = float(dt)
         self.integrator = integrator
         self.time = 0.0  # seconds since the start
+        # Einstein's small correction (physics.relativity_correction). OFF by
+        # default: it is switched on from the sidebar's Physics lab, so the
+        # normal view does no extra work.
+        self.relativity = False
         self._pack()
 
     # ---------------------------------------------------------------- setup
@@ -78,6 +84,9 @@ class Simulation:
             raise ValueError("Swarm members must be test particles (mass 0)")
         self.fast = np.flatnonzero(~in_swarm)
         self.slow = np.flatnonzero(in_swarm)
+        # The Sun = the heaviest body (for the relativity correction).
+        self.sun = int(np.argmax(self.gravity_masses))
+        self._sun_in_fast = int(np.flatnonzero(self.fast == self.sun)[0]) if self.sun in self.fast else None
         self.slow_every = max(1, round(SLOW_LANE_STEP / self.dt))  # fast steps per slow step
         self._fast_steps_done = 0
         self.slow_lag = 0.0          # seconds the slow lane is behind (see slow_lane_lag)
@@ -146,7 +155,20 @@ class Simulation:
 
     # ----------------------------------------------------------------- run
     def _accel(self, pos):
-        return accelerations(pos, self.gravity_masses)
+        acc = accelerations(pos, self.gravity_masses)
+        if self.relativity:
+            acc += self._relativity(pos, self.velocities, self.sun)
+        return acc
+
+    def _relativity(self, pos, vel, sun):
+        """
+        Einstein's correction (physics.py). It needs VELOCITIES, but the
+        integrator only hands us positions, so we use the velocities from the
+        start of the step. The correction is ~1/15,000,000 of the Sun's
+        pull, so using a velocity that is one step old changes it by a
+        negligible amount (this is the usual trick in simple codes).
+        """
+        return relativity_correction(pos, vel, sun, G * self.gravity_masses[self.sun])
 
     def step(self, n_steps=1):
         """Advance the simulation by n_steps * dt seconds."""
@@ -161,7 +183,13 @@ class Simulation:
 
         f = self.fast
         gm_fast = self.gravity_masses[f]
-        accel_fast = lambda pos: accelerations(pos, gm_fast)
+
+        def accel_fast(pos):
+            acc = accelerations(pos, gm_fast)
+            if self.relativity and self._sun_in_fast is not None:
+                acc += self._relativity(pos, self.velocities[f], self._sun_in_fast)
+            return acc
+
         for _ in range(n_steps):
             pos, vel, acc = self.integrator(
                 self.positions[f], self.velocities[f], self.acc[f], accel_fast, self.dt

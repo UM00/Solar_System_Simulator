@@ -47,10 +47,14 @@ The other helpers: camera.py (flying), trails.py (orbit trails),
 starfield.py (background stars).
 """
 
+import json
 import math
+import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 from vpython import (
@@ -71,6 +75,7 @@ from vpython import (
 )
 
 import ui_theme
+from integrator import INTEGRATOR_LABELS, INTEGRATORS
 from camera import FlyCamera
 from data_sources import AU, DAY
 from experiments import PRESETS, ExperimentLab
@@ -166,7 +171,6 @@ class SolarSystemView:
         self.watching = None         # (event, its time) being watched, for the HUD readout
         self._normal_dt = sim.dt
         self._fine_until = None      # sim time after which normal time steps come back
-        self._last_evt_status = None
         self._hidden = set()             # bodies hidden because they were destroyed
         self._last_status = None
         # LAZY LOADING: the 1,500-star background is built a few frames AFTER
@@ -286,6 +290,7 @@ class SolarSystemView:
 
         self._build_experiment_controls()
         self._build_event_controls()
+        self._build_physics_lab_controls()
 
         h("Flying")
         sc.append_to_caption(
@@ -363,20 +368,119 @@ class SolarSystemView:
         self.evt_status = wtext(text="")
         sc.append_to_caption("<span id='ss-evt-end'></span>")
 
+    # ------------------------------------------------------- physics lab
+    def _build_physics_lab_controls(self):
+        """
+        The "Physics lab" section (physics_lab.py): A. Einstein's relativity,
+        B. integrators, C. chaos. Folded like the others. LAZY: physics_lab.py
+        is only imported when one of its buttons is clicked, and the live
+        switches (relativity, integrator) cost nothing until they're changed.
+        """
+        sc = self.scene
+        sc.append_to_caption("<div class='ss-h ss-phy-h'>&#129518; Physics lab</div>"
+                             "<span id='ss-phy-start'></span>")
+        sc.append_to_caption("<span class='ss-note'>Three experiments about the physics itself. Each button runs "
+                             "its own behind-the-scenes simulation; the view keeps going meanwhile.</span>\n")
+
+        sc.append_to_caption("<b>A. Einstein's relativity</b>\n")
+        checkbox(text="Einstein's correction in the live view", checked=False, bind=self._toggle_relativity)
+        sc.append_to_caption("\n")
+        button(text="Mercury: Newton vs Einstein", bind=lambda _b: self._run_lab("mercury_relativity", self.phy_out_a))
+        button(text="+ other planets (slower)", bind=lambda _b: self._run_lab("mercury_planets", self.phy_out_a))
+        sc.append_to_caption("\n")
+        self.phy_out_a = wtext(text="")
+
+        sc.append_to_caption("\n<b>B. Integrators</b>\nLive view uses ")
+        self.integrator_keys = list(INTEGRATOR_LABELS)
+        menu(choices=[INTEGRATOR_LABELS[k] for k in self.integrator_keys], bind=self._choose_integrator)
+        sc.append_to_caption("\n<span class='ss-note'>Try Euler and watch the planets spiral out. Switching back "
+                             "doesn't repair the orbits: restart, or use Real events &gt; Show me.</span>\n")
+        button(text="Race the integrators", bind=lambda _b: self._run_lab("integrator_race", self.phy_out_b))
+        sc.append_to_caption("\n")
+        self.phy_out_b = wtext(text="")
+
+        sc.append_to_caption("\n<b>C. Chaos: the butterfly test</b>\n")
+        button(text="Apophis vs Ceres, 1 metre apart", bind=lambda _b: self._run_lab("butterfly", self.phy_out_c))
+        sc.append_to_caption("\n")
+        self.phy_out_c = wtext(text="")
+        sc.append_to_caption("<span id='ss-phy-end'></span>")
+
+    LAB_LABELS = {
+        "mercury_relativity": "Running Sun + Mercury for 10 years, twice...",
+        "mercury_planets": "Running all planets for 30 years...",
+        "integrator_race": "Racing 6 runs for 1 year, then 4 runs for 300 years...",
+        "butterfly": "Running the twins from 2026 to 2036...",
+    }
+
+    def _run_lab(self, name, out):
+        # physics_lab.py is only ever loaded by the separate process (lazy).
+        self._start_process_job(self.LAB_LABELS[name], "physics_lab", name, {}, out)
+
+    def _start_process_job(self, label, module, function, kwargs, out):
+        """
+        Run module.function(**kwargs) in a SEPARATE PYTHON PROCESS.
+
+        WHY NOT JUST A THREAD? Python lets only one thread run Python code at a
+        time (the "GIL", global interpreter lock). The 60-frames-a-second
+        drawing loop kept winning, so a thread doing a 17-second calculation
+        took 231 s (measured). A separate process has its own Python and its
+        own GIL, and the operating system runs it on another CPU core, so the
+        view and the calculation stop competing.
+
+        They talk through plain text lines on the process's output:
+            PROGRESS 0.42        (now and then)
+            RESULT "<table>..."  (at the end, as JSON)
+        A thread here just waits for those lines (waiting doesn't hold the GIL).
+        """
+        code = (f"import json, sys, {module} as m\n"
+                f"r = m.{function}(progress=lambda f: print('PROGRESS', f, flush=True), **json.loads(sys.argv[1]))\n"
+                "print('RESULT' + json.dumps(r), flush=True)\n")
+
+        def work(job):
+            proc = subprocess.Popen(
+                [sys.executable, "-c", code, json.dumps(kwargs)], cwd=Path(__file__).parent,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no console window pops up on Windows
+            result, log = None, []
+            for line in proc.stdout:
+                if line.startswith("PROGRESS "):
+                    job["progress"] = float(line.split()[1])
+                elif line.startswith("RESULT"):
+                    result = json.loads(line[len("RESULT"):])
+                else:
+                    log.append(line.rstrip())     # warnings, or the error if it fails
+            proc.wait()
+            if result is None:
+                raise RuntimeError(log[-1] if log else f"exit code {proc.returncode}")
+            return result
+        self._start_job(label, work, out)
+
+    def _toggle_relativity(self, cb):
+        # Experiments (the orange tab) always use plain Newton.
+        self.sim.relativity = cb.checked
+
+    def _choose_integrator(self, m):
+        self.sim.integrator = INTEGRATORS[self.integrator_keys[m.index]]
+
     # ------------------------------------------------------- real events
     def _choose_event(self, m):
         self.evt_index = m.index
 
-    def _start_job(self, label, work):
+    def _start_job(self, label, work, out=None):
         """
         Run `work(job)` on a BACKGROUND THREAD so the 3D view keeps moving
         while a prediction runs (up to ~20 s). The thread only writes plain
         values into `job`; run() copies them to the screen, because VPython's
         messages to the browser must only be sent from the main loop.
+        out: the wtext that shows progress and the result (default: the Real
+        events section's).
         """
+        out = out or self.evt_status
         if self._job and not self._job["done"]:
-            return   # one at a time (they share NASA's download cache)
-        job = {"label": label, "progress": 0.0, "result": None, "error": None, "done": False}
+            out.text = "<span class='ss-note'>Another calculation is still running; try again when it's done.</span>"
+            return   # one at a time (they share NASA's download cache and the CPU)
+        job = {"label": label, "progress": 0.0, "result": None, "error": None, "done": False,
+               "out": out, "shown": None}
 
         def runner():
             try:
@@ -392,10 +496,10 @@ class SolarSystemView:
         import events
         event = events.EVENTS[self.evt_index]
 
-        def work(job):
-            result = events.predict(event, self.start_date, progress=lambda f: job.update(progress=f))
-            return events.describe(result)
-        self._start_job(f"Predicting: {event['title']}...", work)
+        # Same physics as the live view: Einstein's correction if it's switched on.
+        self._start_process_job(f"Predicting: {event['title']}...", "events", "predict_html",
+                                {"key": event["key"], "start_date": self.start_date,
+                                 "relativity": self.sim.relativity}, self.evt_status)
 
     def _watch_event(self, _b):
         import events
@@ -452,9 +556,9 @@ class SolarSystemView:
                 status = job["result"] or "<span class='ss-note'>Arrived: watch the badge top-left.</span>"
             else:
                 status = f"<span class='ss-note'>{job['label']} {100 * job['progress']:.0f}%</span>"
-            if status != self._last_evt_status:
-                self.evt_status.text = status
-                self._last_evt_status = status
+            if status != job["shown"]:
+                job["out"].text = status
+                job["shown"] = status
         if self._pending_travel is not None:
             travel, self._pending_travel = self._pending_travel, None
             self._travel(*travel)
@@ -653,6 +757,11 @@ class SolarSystemView:
         now = self.start + timedelta(seconds=self.sim.time)
         state = "&#10074;&#10074; Paused" if self.paused else f"&#9654; {self.days_per_second:.2f} days/s"
         follow = f" &nbsp;·&nbsp; following <b>{self.following}</b>" if self.following else ""
+        if self.sim.relativity:
+            follow += " &nbsp;·&nbsp; + Einstein"
+        if self.sim.integrator is not INTEGRATORS["verlet"]:
+            name = next(k for k, f in INTEGRATORS.items() if f is self.sim.integrator)
+            follow += f" &nbsp;·&nbsp; integrator: {INTEGRATOR_LABELS[name].split(' (')[0]}"
         text = (f"<div class='ss-date'>{now:%Y-%m-%d %H:%M}</div>"
                 f"<div class='ss-info'>{state}{follow}</div>"
                 f"<div class='ss-hint'>H or &#9776; for controls &nbsp;·&nbsp; W/A/S/D fly &nbsp;·&nbsp; "

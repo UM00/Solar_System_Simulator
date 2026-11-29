@@ -62,8 +62,71 @@ def velocity_verlet_step(pos, vel, acc, accel_func, dt):
     return new_pos, new_vel, new_acc
 
 
-# Lets check_accuracy.py pick an integrator by name from the command line.
+def rk4_step(pos, vel, acc, accel_func, dt):
+    """
+    Classic 4th-order Runge-Kutta (RK4), the workhorse of science and
+    engineering. It "scouts ahead": it measures the slope (velocity and
+    acceleration) at the start, twice at the middle and once at the end of
+    the step, then moves with a weighted average (1, 2, 2, 1) / 6.
+
+    VERY ACCURATE PER STEP: the error shrinks with dt^4 (halve the step and
+    the error drops 16x; Verlet's drops 4x). But it is NOT symplectic: the
+    tiny energy error always leans the same way, so over thousands of orbits
+    it piles up and orbits slowly shrink or grow. Great for a short, precise
+    run; wrong tool for millions of years.
+
+    Cost: 4 gravity calculations per step (Verlet: 1).
+    """
+    k1v, k1a = vel, acc
+    k2v = vel + 0.5 * dt * k1a
+    k2a = accel_func(pos + 0.5 * dt * k1v)
+    k3v = vel + 0.5 * dt * k2a
+    k3a = accel_func(pos + 0.5 * dt * k2v)
+    k4v = vel + dt * k3a
+    k4a = accel_func(pos + dt * k3v)
+    new_pos = pos + dt / 6.0 * (k1v + 2 * k2v + 2 * k3v + k4v)
+    new_vel = vel + dt / 6.0 * (k1a + 2 * k2a + 2 * k3a + k4a)
+    return new_pos, new_vel, accel_func(new_pos)
+
+
+# Yoshida's numbers (1990). w1 + w0 + w1 = 1, so the three sub-steps add up
+# to one full step. w0 is NEGATIVE: the middle sub-step runs time BACKWARDS.
+_W1 = 1.0 / (2.0 - 2.0 ** (1.0 / 3.0))     # = +1.3512...
+_W0 = -(2.0 ** (1.0 / 3.0)) * _W1          # = -1.7024...
+
+
+def yoshida4_step(pos, vel, acc, accel_func, dt):
+    """
+    Yoshida's 4th-order method: the best of both worlds.
+
+    It is just THREE Verlet steps in a row, of lengths
+        1.35 dt,  -1.70 dt (backwards in time!),  1.35 dt
+    which add up to dt. Each Verlet step makes a small error; with these
+    exact lengths the errors of the three cancel, up to dt^4. Because it is
+    built only from Verlet steps (each of them symplectic), the result is
+    symplectic too: 4th-order accuracy like RK4, AND energy that never drifts.
+    Research codes (e.g. for planetary systems over billions of years) use
+    this family of methods.
+
+    Cost: 3 gravity calculations per step.
+    """
+    for w in (_W1, _W0, _W1):
+        pos, vel, acc = velocity_verlet_step(pos, vel, acc, accel_func, w * dt)
+    return pos, vel, acc
+
+
+# Lets check_accuracy.py (and the Physics lab) pick an integrator by name.
 INTEGRATORS = {
     "verlet": velocity_verlet_step,
     "euler": forward_euler_step,
+    "rk4": rk4_step,
+    "yoshida4": yoshida4_step,
 }
+# Names for the sidebar menu, and gravity calculations per step (the "cost").
+INTEGRATOR_LABELS = {
+    "verlet": "Velocity Verlet (default)",
+    "yoshida4": "Yoshida, 4th order",
+    "rk4": "Runge-Kutta 4 (RK4)",
+    "euler": "Forward Euler (spirals out!)",
+}
+FORCE_CALLS_PER_STEP = {"verlet": 1, "euler": 1, "rk4": 4, "yoshida4": 3}

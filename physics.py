@@ -172,3 +172,44 @@ def total_angular_momentum(positions, velocities, gravity_masses):
     (Kepler's 2nd law: equal areas in equal times).
     """
     return np.sum(gravity_masses[:, None] * np.cross(positions, velocities), axis=0)
+
+
+SPEED_OF_LIGHT = 299792458.0  # m/s (exact, by definition)
+
+
+def relativity_correction(positions, velocities, sun, gm_sun):
+    """
+    EINSTEIN'S SMALL CORRECTION to Newton, for bodies moving near the Sun
+    (general relativity, to "first post-Newtonian order").
+
+    Newton says gravity pulls with GM/r^2. Einstein's theory says that close
+    to a heavy body space and time are slightly curved, which adds a tiny
+    extra pull that depends on distance AND speed:
+
+        a_GR = GM / (c^2 r^3) * [ (4 GM / r - v^2) r_vec + 4 (r_vec . v_vec) v_vec ]
+
+    r_vec, v_vec : position and velocity RELATIVE TO THE SUN
+    c            : the speed of light. Dividing by c^2 (9e16) is why the
+                   effect is so small: at Mercury it is ~1/15,000,000 of
+                   the Sun's Newtonian pull.
+
+    WHAT IT DOES: an elliptical orbit no longer closes exactly. Each lap the
+    closest point to the Sun (the PERIHELION) moves forward a little. For
+    Mercury that's 43 arcseconds per century: the famous puzzle that
+    Newton's gravity couldn't explain and Einstein's did (1915).
+
+    This is the standard simplified form: each body treated as a small mass
+    in the Sun's curved space (the Sun has >99.8% of the mass, so the other
+    bodies' own curvature is far smaller). Returns an (N, 3) array; the
+    Sun's own row is zero.
+    """
+    r = positions - positions[sun]
+    v = velocities - velocities[sun]
+    r2 = np.einsum("ij,ij->i", r, r)
+    r2[sun] = np.inf                                 # no correction for the Sun itself
+    dist = np.sqrt(r2)
+    v2 = np.einsum("ij,ij->i", v, v)
+    rv = np.einsum("ij,ij->i", r, v)
+    c2 = SPEED_OF_LIGHT ** 2
+    factor = gm_sun / (c2 * r2 * dist)
+    return factor[:, None] * ((4 * gm_sun / dist - v2)[:, None] * r + 4 * rv[:, None] * v)

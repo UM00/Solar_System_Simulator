@@ -69,16 +69,19 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color:#dfe6ee; }
                                          width:15px; height:15px; top:-5px; outline:none; }
 
 /* --- the folding sections: Experimental simulation (orange) and Real events (teal) --- */
-.ss-panel .ss-exp-h, .ss-panel .ss-evt-h { cursor:pointer; user-select:none; }
-.ss-panel .ss-exp-h::after, .ss-panel .ss-evt-h::after { content:"  \\25B8"; }
-.ss-panel .ss-exp-h.open::after, .ss-panel .ss-evt-h.open::after { content:"  \\25BE"; }
+.ss-panel .ss-exp-h, .ss-panel .ss-evt-h, .ss-panel .ss-phy-h { cursor:pointer; user-select:none; }
+.ss-panel .ss-exp-h::after, .ss-panel .ss-evt-h::after, .ss-panel .ss-phy-h::after { content:"  \\25B8"; }
+.ss-panel .ss-exp-h.open::after, .ss-panel .ss-evt-h.open::after, .ss-panel .ss-phy-h.open::after { content:"  \\25BE"; }
 .ss-panel .ss-fold { display:none; padding:4px 0 6px 10px; }
 .ss-panel .ss-fold.open { display:block; }
 .ss-panel .ss-exp-h { color:#f0a23a; border-bottom-color:rgba(240,162,58,0.35); }
 .ss-panel .ss-exp { border-left:2px solid rgba(240,162,58,0.6); background:rgba(240,162,58,0.05); }
 .ss-panel .ss-evt-h { color:#4fd1c5; border-bottom-color:rgba(79,209,197,0.35); }
 .ss-panel .ss-evt { border-left:2px solid rgba(79,209,197,0.6); background:rgba(79,209,197,0.05); }
-.ss-panel .ss-evt select { width:100%; max-width:290px; }
+.ss-panel .ss-evt select, .ss-panel .ss-phy select { width:100%; max-width:290px; }
+.ss-panel .ss-phy-h { color:#b794f6; border-bottom-color:rgba(183,148,246,0.35); }
+.ss-panel .ss-phy { border-left:2px solid rgba(183,148,246,0.6); background:rgba(183,148,246,0.05); }
+.ss-panel .ss-phy .ss-evt-table th { color:#b794f6; }
 .ss-panel .ss-evt-table { border-collapse:collapse; margin:6px 0; font-size:12px; width:100%; }
 .ss-panel .ss-evt-table th, .ss-panel .ss-evt-table td { padding:2px 5px; text-align:left;
                                     border-bottom:1px solid rgba(255,255,255,0.08); }
@@ -175,7 +178,7 @@ JS = """
     // 2b. Fold the sections between marker spans (ss-<name>-start .. ss-<name>-end)
     //     into one panel that opens and closes when its coloured title is
     //     clicked: the Experimental simulation (exp) and Real events (evt) tabs.
-    ['exp', 'evt'].forEach(function (name) {
+    ['exp', 'evt', 'phy'].forEach(function (name) {
       var start = document.getElementById('ss-' + name + '-start');
       var end = document.getElementById('ss-' + name + '-end');
       if (!start || !end) return;

@@ -139,6 +139,10 @@
     <li class="sub"><a href="#s35">35. Changing the laws and watching what happens</a></li>
     <li class="tpart">Part X: Predicting real events</li>
     <li class="sub"><a href="#s36">36. Eclipses and an asteroid flyby, checked against NASA</a></li>
+    <li class="tpart">Part XI: The Physics lab</li>
+    <li class="sub"><a href="#s37">37. Einstein's relativity and Mercury</a></li>
+    <li class="sub"><a href="#s38">38. Better integrators: RK4 and Yoshida</a></li>
+    <li class="sub"><a href="#s39">39. Chaos: the butterfly test</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -588,7 +592,7 @@ they look dim from above. By 2032 it's 45%, and in 2039 the Sun crosses the ring
 <p>Every model is a simplification. Knowing what's missing tells you how far to trust it.</p>
 <table>
   <tr><th>Missing effect</th><th>Size</th><th>Matters for</th></tr>
-  <tr><td><b>General relativity</b> (Einstein's correction to Newton, strongest near the Sun)</td><td>Mercury's perihelion turns an extra 43″ per century; Earth's position shifts by tens of km per year</td><td>The leftover ~50 km error in our NASA test</td></tr>
+  <tr><td><b>General relativity</b> (Einstein's correction to Newton, strongest near the Sun)</td><td>Mercury's perihelion turns an extra 43″ per century; Earth's position shifts by tens of km per year</td><td>The leftover ~50 km error in our NASA test. Now available as an option (Physics lab, Section 37): switched on, Earth lands 0.3 km from NASA after a year</td></tr>
   <tr><td><b>Non-spherical shapes</b> (planets bulge at the equator, "J2")</td><td>Tiny for planets' orbits; large for close moons and satellites</td><td>Inner moons, spacecraft</td></tr>
   <tr><td><b>Tides</b> (bodies stretching each other)</td><td>The Moon recedes 3.8 cm/year</td><td>Millions of years</td></tr>
   <tr><td><b>Non-gravitational forces</b> (comet outgassing, sunlight pressure, Yarkovsky effect)</td><td>Significant for comets and small asteroids</td><td>Comet predictions, asteroid impact risk</td></tr>
@@ -769,6 +773,8 @@ function, which broke an earlier line using <code>urllib.parse</code>. Importing
   <tr><td>IAS15 (Gauss–Radau, 15th order)</td><td>Very high-order with automatic steps; errors at round-off level</td><td>Research-grade accuracy (used in REBOUND)</td></tr>
   <tr><td>Wisdom–Holman</td><td>Solves each planet's Kepler ellipse <i>exactly</i> and adds planet–planet tugs as kicks</td><td>Millions of years of Solar System evolution</td></tr>
 </table>
+<p><b>RK4 and Yoshida's 4th-order method are now in the project</b> (<code>integrator.py</code>), with a race between all of them in
+the Physics lab (Section 38).</p>
 <p>The book <i>Moving Planets Around</i> (in this folder) builds these step by step: Euler (Ch. 3), conservation checks (Ch. 4),
 RK4/leapfrog/symplectic (Ch. 5), adaptive steps (Ch. 6), N bodies (Ch. 7), IAS15 (Ch. 8), Wisdom–Holman (Ch. 9).</p>
 </section>
@@ -967,11 +973,14 @@ two lanes, and <code>_step_slow_lane()</code> moves the belt once per simulated 
 <h3><code>physics.py</code>: the rules</h3>
 <p><code>accelerations()</code> (Newton's gravity; only bodies with mass act as sources, Section 17), <code>accelerations_from()</code>
 (the pull of given sources on given targets, used by the slow lane), the conservation-law totals, and <code>orbital_period()</code>
-(vis-viva + Kepler's third law). The only file that knows what gravity is.</p>
+(vis-viva + Kepler's third law). The only file that knows what gravity is. <code>relativity_correction()</code> adds Einstein's small
+extra pull near the Sun (Section 37); <code>Simulation.relativity</code> switches it on (off by default).</p>
 
 <h3><code>integrator.py</code>: moving time forward</h3>
-<p><code>forward_euler_step</code> and <code>velocity_verlet_step</code> with identical signatures, plus the <code>INTEGRATORS</code>
-dictionary so they can be chosen by name.</p>
+<p><code>forward_euler_step</code>, <code>velocity_verlet_step</code>, <code>rk4_step</code> and <code>yoshida4_step</code>, all with
+identical signatures, plus the <code>INTEGRATORS</code> dictionary so they can be chosen by name (also by
+<code>check_accuracy.py --integrator</code>), menu names in <code>INTEGRATOR_LABELS</code>, and the cost of each in
+<code>FORCE_CALLS_PER_STEP</code> (Section 38).</p>
 
 <h3><code>visualize.py</code>: the 3D view</h3>
 <p><code>SolarSystemView</code> creates one VPython sphere per body (with tilt, texture and label), the HUD, the sidebar controls
@@ -1001,6 +1010,12 @@ from START_DATE to the event and finds its exact moment; <code>measure()</code> 
 event (a distance, or an eclipse's gamma), with <code>shadow_positions()</code> correcting for the travel time of light.
 <code>watch_plan()</code> and <code>live_readout()</code> drive "Show me" (Section 36). <code>simulation.py</code> gained two helpers for it:
 <code>set_dt()</code> (change the time step mid-run) and <code>load_state()</code> (time travel: load NASA's positions for another date).</p>
+
+<h3><code>physics_lab.py</code>: the Physics lab</h3>
+<p>Three experiments, each started by its own sidebar button and run in a separate Python process: <code>mercury_relativity()</code> and
+<code>mercury_planets()</code> measure how Mercury's orbit turns (Section 37), <code>integrator_race()</code> compares the integrators
+(Section 38), and <code>butterfly()</code> follows twin asteroids 1 metre apart (Section 39). It can also be used from Python directly,
+e.g. <code>python -c "import physics_lab; print(physics_lab.butterfly())"</code>.</p>
 
 <h3><code>rings.py</code>: Saturn's rings</h3>
 <p><code>SaturnRings</code> builds one thin annulus per ring (C, B, Cassini Division, A, F) from NASA's ring table, sizes them to Saturn's drawn
@@ -1213,7 +1228,8 @@ positions at the start; belt asteroids 3 Juno and 7 Iris are within 0.016% after
 to a median of 418 km after 180 days; and the Trojans stay at Jupiter's L4/L5 points (Sections 9, 16, 23). Adding the belt doesn't change the
 planets at all: belt asteroids are test particles.</p>
 <p><b>Reading the table:</b> 50 km after a journey of about 940 million km is an error of 0.000005 %. The remaining gap is mostly
-general relativity (Section 12), which a Newtonian code cannot capture. The table also shows why each design decision exists:
+general relativity (Section 12), which a Newtonian code cannot capture. Confirmed later (Section 37): with Einstein's correction switched
+on, Earth lands <b>0.3 km</b> from NASA after a year (Yoshida integrator, 1-hour steps). The table also shows why each design decision exists:
 Verlet over Euler, all planets, GM over kg.</p>
 <div class="callout"><span class="callout-title">Experiments to try (predict first, then run)</span>
 <code>python check_accuracy.py --dt-hours 0.5</code> &nbsp;·&nbsp; <code>--integrator euler</code> &nbsp;·&nbsp;
@@ -1427,7 +1443,18 @@ the four eclipses from +52, +87, +104 and +170 s to +12, +53, +63 and +137 s.</p
   <tr><td>Apophis flyby, 13 Apr 2029 (3.3 years)</td><td>−14.2 s</td><td>37,827 km vs 38,011 km (−184 km); speed 7.429 vs 7.423 km/s</td><td></td></tr>
 </table>
 <p>Every eclipse is found within a minute, with the shadow in the right place to within 7 km, and the right type. After 3.3 years Apophis is
-found 184 km (0.5%) closer than NASA predicts. On its own a prediction takes 1–23 seconds on the development laptop. Inside the running 3D view it is slower (the 2026 solar eclipse took 48 s), because Python lets only one thread run Python code at a time (the "GIL"), so the prediction takes turns with the 60-frames-a-second drawing loop. A first "Show me" for a date took about a minute to download from NASA; once cached, the jump took 39 s in the same test.</p>
+found 184 km (0.5%) closer than NASA predicts. On its own a prediction takes 1–23 seconds on the development laptop. A first "Show me" for a date took about a minute to download
+from NASA; once cached, the jump took 39 s in the browser test.</p>
+<p><b>Why predictions run in a separate process.</b> The first version ran them on a background <i>thread</i>. But Python lets only one
+thread run Python code at a time (the <b>GIL</b>, "global interpreter lock"), and the 60-frames-a-second drawing loop kept winning: the
+2026 solar eclipse took 48 s instead of 3 s. Now each prediction (and each Physics lab experiment) runs in its own Python process, which has
+its own GIL and runs on another CPU core. They talk through plain text lines: <code>PROGRESS 0.42</code> now and then, and
+<code>RESULT ...</code> at the end. (In the automated browser tests, which draw the 3D view without a graphics card, the test browser itself
+took so much CPU that even an unrelated Python process ran 4 s → 31 s, so in-app timings measured there say little about a normal computer.)</p>
+<p><b>With Einstein's correction</b> (switch it on in the Physics lab, Section 37; Predict then uses it): <b>Apophis is found at
+21:46:12 instead of 21:46:13, and 38,013 km instead of NASA's 38,011 km</b>, i.e. −0.1 s and +2 km instead of −14 s and −184 km. Apophis
+dives to 0.75 AU from the Sun, where relativity is stronger, and the close pass magnifies every earlier error (Section 39). The eclipses
+barely change (+33.6 s instead of +34.0 s for 2027): their remaining error is the Moon's orbit, which relativity hardly touches.</p>
 <p><b>Step size matters.</b> Measured for the 2027 eclipse: 15-minute steps put it +137 s off, 5-minute +34 s, 2-minute +23 s and 1-minute
 +22 s. For the 2026 solar eclipse: +53, +13, +8.5 and +7.9 s. The error shrinks with the step at first (Section 16) and then levels off:
 that floor is no longer the integrator, it is the physics we leave out. 5-minute steps are the chosen balance (<code>PREDICTION_DT</code>).
@@ -1439,11 +1466,133 @@ come from our physics over months and years.</p>
 Our model is pure Newton with point masses. NASA's ephemeris also includes general relativity, the bulge of Earth and the Moon (their
 "J2"), tides (which slowly push the Moon away), and the pull of hundreds of asteroids; for Apophis also the tiny push from sunlight it
 re-emits as heat (the Yarkovsky effect). A difference that grows steadily with time, like ours (+1 s after 2 months, +34 s after
-19 months), is the signature of a slightly wrong orbital speed for the Moon, which is exactly what those missing effects cause. Times are
+19 months), is the signature of a slightly wrong orbital speed for the Moon, which is exactly what those missing effects cause (relativity is not the main one for the Moon, as tested above). Times are
 in TDB/TD, the steady clock of the ephemerides (Section 10), not the UTC on your watch, which is about 69 s behind.</div>
 <div class="callout"><span class="callout-title">Two of these have already happened</span>
 The 3 March 2026 lunar eclipse and the 12 August 2026 solar eclipse are now in the past, and they happened as NASA predicted: our simulation,
 starting from 1 January 2026, "predicted" real history to within seconds.</div>
+</section>
+
+<!-- ============================== PART XI ============================== -->
+<section class="part">
+<div class="part-label">Part XI</div>
+<h1>The Physics lab</h1>
+<p>The sidebar's purple <b>🧮 Physics lab</b> section (click its title to open it) holds three experiments about the physics itself. Like the
+other tabs it costs nothing until used: its code (<code>physics_lab.py</code>) is only loaded when one of its buttons is clicked, and each
+button runs its own behind-the-scenes simulation in a <b>separate Python process</b> (Section 36), so the 3D view keeps going. It also has two
+<b>live switches</b> that change the 3D view itself: Einstein's correction on/off, and which integrator moves time forward. When either is
+not the default, the HUD says so ("+ Einstein", "integrator: RK4"). Experiments (Part IX) always use plain Newton.</p>
+
+<h2 id="s37">37. Einstein's relativity and Mercury</h2>
+<p>In 1859 Urbain Le Verrier found that Mercury's orbit doesn't stay put. Its <b>perihelion</b> (closest point to the Sun) creeps forward
+around the Sun by about 575 arcseconds per century (1 arcsecond = 1/3600 of a degree). Newton's gravity explained about 532″ of that: the
+tugs of the other planets. The last <b>43″ per century</b> stayed a mystery for 56 years (some astronomers even searched for a hidden
+planet, "Vulcan", inside Mercury's orbit). In 1915 Einstein's general relativity predicted exactly 43″. It was the theory's first success.</p>
+
+<h3>The correction</h3>
+<p>General relativity says a heavy body curves space and time around it. For a planet moving near the Sun, that adds a tiny extra pull that
+depends on distance <i>and</i> speed (<code>physics.relativity_correction()</code>):</p>
+<div class="eq">a<sub>GR</sub> = GM / (c² r³) × [ (4GM/r − v²) <b class="v">r</b> + 4 (<b class="v">r</b>·<b class="v">v</b>) <b class="v">v</b> ]</div>
+<p><b class="v">r</b> and <b class="v">v</b> are the position and velocity relative to the Sun, and <i>c</i> is the speed of light. Dividing by
+<i>c</i>² (9×10¹⁶) is why it is so small: at Mercury it is about 1/15,000,000 of the Sun's Newtonian pull. This is the standard simplified
+("first post-Newtonian") form, treating each planet as a small mass in the Sun's curved space; the Sun holds over 99.8% of the mass. It needs
+the <i>velocity</i>, but an integrator hands the force function only positions, so the code uses the velocity from the start of the step.
+For a term this small that changes nothing measurable.</p>
+
+<h3>Measuring the turning: the Laplace–Runge–Lenz vector</h3>
+<p>From the position and velocity at <i>any</i> moment you can compute an arrow that points from the Sun to the perihelion, with a length
+equal to the eccentricity:</p>
+<div class="eq"><b class="v">e</b> = ( (v² − μ/r) <b class="v">r</b> − (<b class="v">r</b>·<b class="v">v</b>) <b class="v">v</b> ) / μ, &nbsp; μ = G(M<sub>Sun</sub> + M<sub>Mercury</sub>)</div>
+<p>In a pure two-body Newtonian orbit this arrow never moves: it is a conserved quantity, like energy (Section 8). So if it turns, something
+else is acting. The lab records its angle every 5 days and fits a straight line; the slope is the turning rate. Einstein's formula for the
+expected turning per orbit is 6π<i>GM</i> / (<i>c</i>² <i>a</i> (1 − <i>e</i>²)), computed from Mercury's real <i>a</i> and <i>e</i>.</p>
+
+<h3>Results (measured)</h3>
+<table>
+  <tr><th style="width:44%">Run</th><th>Mercury's perihelion turning</th></tr>
+  <tr><td>Sun + Mercury, Newton only (should be 0)</td><td>+2.0″ per century: the integrator's own tiny error</td></tr>
+  <tr><td>Sun + Mercury, Newton + Einstein</td><td>+44.8″ per century</td></tr>
+  <tr><td><b>Einstein's part</b> (the difference)</td><td><b>+42.8″</b>; theory <b>+43.0″</b></td></tr>
+  <tr><td>All planets, Newton (30 years, 6-hour steps), minus the integrator's own turning at that step (+164″)</td><td><b>+524″</b>; textbook about 532″</td></tr>
+</table>
+<p>The Sun + Mercury runs use Yoshida's integrator (Section 38) with 2-hour steps for 10 years each. The planets' value comes out a little
+under the textbook figure because 30 years is short compared with the slow cycles of the planets' tugs; it is the right size, and ten times
+Einstein's part, which is why the 43″ was so hard to spot.</p>
+<div class="callout"><span class="callout-title">The integrator can fake relativity</span>
+With velocity Verlet and 1-hour steps, Sun + Mercury with <i>no</i> relativity turns by −1,366″ per century, 30 times Einstein's
+effect, and entirely fake. With 15-minute steps: −85″. Yet Einstein's part (the difference with/without) was +42.8″ every time, at every
+step size and with both integrators. The lesson: to measure a small effect, also measure your method's own error, then make it small
+(a better integrator) or subtract it (the same run without the effect).</div>
+<p><b>Relativity and NASA.</b> Switched on, it closes most of the gap in our accuracy tests: Earth after one year from 61 km to
+<b>0.3 km</b> from NASA (Section 38), and Apophis in 2029 from 184 km to 2 km (Section 36).</p>
+
+<h2 id="s38">38. Better integrators: RK4 and Yoshida</h2>
+<p>Two new integrators join Euler and Verlet, all with the same signature, so any of them can drive the live view (the menu) or a test:</p>
+<ul>
+<li><b>Runge–Kutta 4 (RK4)</b>, the workhorse of science and engineering. It "scouts ahead": it measures the slope at the start of the step,
+twice at the middle and once at the end, then moves with the weighted average (1, 2, 2, 1)/6. Its error shrinks like <i>dt</i>⁴: halve
+the step and the error drops 16×; Verlet's drops 4×. Cost: 4 gravity calculations per step. But it is <b>not symplectic</b> (Section 15):
+its tiny energy error always leans the same way and piles up.</li>
+<li><b>Yoshida's 4th-order method</b> (1990): three Verlet steps in a row, of lengths 1.351 <i>dt</i>, −1.702 <i>dt</i> and
+1.351 <i>dt</i>, which add up to <i>dt</i>. Yes, the middle one runs time <b>backwards</b>. With these exact lengths the errors of the three
+steps cancel up to <i>dt</i>⁴. Built only from symplectic Verlet steps, it is symplectic too: 4th-order accuracy <i>and</i> energy that never
+drifts. Cost: 3 gravity calculations per step.</li>
+</ul>
+
+<h3>The race (measured, "Race the integrators")</h3>
+<table>
+  <tr><th>Method</th><th>Step</th><th>Gravity calcs / hour</th><th>Earth vs NASA, 1 year</th><th>Energy error</th></tr>
+  <tr><td>Forward Euler</td><td>60 min</td><td>1</td><td>6,540,364 km</td><td>8×10⁻⁴</td></tr>
+  <tr><td>Velocity Verlet</td><td>60 min</td><td>1</td><td>109 km</td><td>1×10⁻¹⁰</td></tr>
+  <tr><td>Velocity Verlet</td><td>15 min</td><td>4</td><td>50 km</td><td>6×10⁻¹²</td></tr>
+  <tr><td>Yoshida, 4th order</td><td>60 min</td><td>3</td><td>61 km</td><td>3×10⁻¹⁴</td></tr>
+  <tr><td>Runge–Kutta 4</td><td>60 min</td><td>4</td><td>61 km</td><td>5×10⁻¹⁵</td></tr>
+  <tr><td>Yoshida <b>+ Einstein</b></td><td>60 min</td><td>3</td><td><b>0.3 km</b></td><td>–</td></tr>
+</table>
+<p>Sun, planets and Moon from NASA's 1 January 2026 data, one year, as in <code>check_accuracy.py</code>. Verlet with 15-minute steps costs
+the same as RK4 with 1-hour steps, so that pair is a fair race. All the good methods stop at about 50–60 km: a <b>floor</b> that no
+integrator can get through, because it isn't the integrator. Switching on Einstein's correction drops it to 0.3 km. (Newton's energy formula
+is no longer exactly conserved once relativity is on, so that cell is left empty.)</p>
+
+<h3>The long run: does the error pile up?</h3>
+<table>
+  <tr><th>Energy error, Sun + Earth, 2-day steps</th><th>after 10 years</th><th>100 years</th><th>1,000 years</th></tr>
+  <tr><td>Velocity Verlet</td><td>8.0×10⁻⁸</td><td>1.3×10⁻⁵</td><td>3.1×10⁻⁶</td></tr>
+  <tr><td>Yoshida, 4th order</td><td>2.1×10⁻¹⁰</td><td>3.4×10⁻⁸</td><td>2.3×10⁻⁸</td></tr>
+  <tr><td>Runge–Kutta 4</td><td>8.6×10⁻⁸</td><td>8.6×10⁻⁷</td><td>8.6×10⁻⁶</td></tr>
+</table>
+<p>RK4's error grows exactly 10× every time the run gets 10× longer, and it will never stop. Verlet's and Yoshida's go up and down but don't
+run away; by 1,000 years Verlet (one gravity calculation per step) is already better than RK4 (four). That's why long-term Solar System
+codes use symplectic methods. The lab's button runs 10, 100 and 300 years to keep it quick.</p>
+
+<h2 id="s39">39. Chaos: the butterfly test</h2>
+<p>Section 9 said the N-body problem is <b>chaotic</b>: tiny differences at the start can grow into big ones. The butterfly test shows it with
+real objects. One simulation, 1 January 2026 to 13 April 2036, contains two pairs of <b>twins</b>:</p>
+<ul>
+<li><b>Apophis</b> and a copy placed <b>1 metre</b> ahead of it along its path. In April 2029 Apophis passes 38,000 km from Earth.</li>
+<li><b>Ceres</b> and a copy 1 metre ahead. Ceres stays in the quiet main belt.</li>
+</ul>
+<p>The twins are test particles: they feel the planets but pull nothing, so both copies live in exactly the same Solar System and can't disturb
+each other. Around the flyby the time step drops to 1 minute, as in Section 36.</p>
+<table>
+  <tr><th>Date</th><th>Apophis twins apart</th><th>Ceres twins apart</th></tr>
+  <tr><td>2027-01-01</td><td>0.9 m</td><td>1.0 m</td></tr>
+  <tr><td>2028-01-01</td><td>1.9 m</td><td>2.4 m</td></tr>
+  <tr><td>2029-04-13 12:00 (10 hours before the flyby)</td><td>2.0 m</td><td>1.1 m</td></tr>
+  <tr><td>2029-04-14 06:00 (8 hours after)</td><td>3.6 m</td><td>1.1 m</td></tr>
+  <tr><td>2029-05-01</td><td><b>116 m</b></td><td>1.1 m</td></tr>
+  <tr><td>2031-01-01</td><td>10 km</td><td>1.8 m</td></tr>
+  <tr><td>2033-01-01</td><td>26 km</td><td>1.2 m</td></tr>
+  <tr><td>2036-04-13</td><td><b>50 km</b></td><td>1.7 m</td></tr>
+</table>
+<p><b>Reading it:</b> for three years both pairs just wobble between 1 and 2.4 metres (the gap swings as the twins go round their slightly
+different orbits). Ceres keeps doing that until 2036. Apophis's twins are still only 3.6 m apart right after the flyby, but Earth's pull
+gave them slightly <i>different speeds</i>, so the gap then grows fast: 116 m two weeks later, 50 km by 2036, 50,000 times the start.</p>
+<p><b>Why it matters:</b> NASA's 2029 prediction is solid (Section 36), but every uncertainty in Apophis's orbit, from measurement or from
+small forces like the Yarkovsky effect, is magnified by the flyby. That's why predictions for Apophis after 2029 are much less certain,
+and why astronomers kept refining its orbit for years before ruling out an impact. It is also why our own model's small errors, magnified by
+the same flyby, were so visible for Apophis until relativity was added. (Real chaos in the planets themselves is much slower: their orbits
+stay predictable for millions of years, but not for billions.)</p>
 </section>
 
 <!-- ============================== APPENDICES ============================== -->
@@ -1465,6 +1614,10 @@ Private helpers (names starting with "_") are left out.</p>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-11-29</td><td>Physics lab: Einstein's correction (<code>physics.relativity_correction</code>, <code>Simulation.relativity</code>),
+  RK4 and Yoshida integrators, new <code>physics_lab.py</code> (Mercury's perihelion, integrator race, butterfly test). Real-events predictions
+  can use relativity (Apophis now within 2 km); predictions and lab experiments run in a separate process instead of a thread. New Part XI
+  (Sections 37–39); Sections 12, 18, 26, 30, 36 and contents updated.</td></tr>
   <tr><td>2026-11-28</td><td>Real events: new <code>events.py</code> predicts the Apophis 2029 flyby and four eclipses (2026–2027) with a
   behind-the-scenes simulation and compares with NASA (CNEOS, Five Millennium Canon), including a light-travel-time correction; "Show me"
   time-travels the 3D view with a live readout. New <code>Simulation.set_dt()</code> and <code>load_state()</code>; the run loop now reads the

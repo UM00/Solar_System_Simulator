@@ -215,7 +215,7 @@ def eclipse_type(event, pos, gamma):
 # ---------------------------------------------------------------------------
 # Predict: our own simulation, from START_DATE to the event
 # ---------------------------------------------------------------------------
-def predict(event, start_date, progress=None):
+def predict(event, start_date, progress=None, relativity=False):
     """
     Run a behind-the-scenes simulation from start_date to the event and
     measure it. progress(fraction) is called now and then (for the sidebar).
@@ -228,6 +228,7 @@ def predict(event, start_date, progress=None):
     bodies = build_system(start_date, PREDICTION_BODIES, extra_small_bodies=extra)
     safe, _ = suggest_time_step(bodies)
     sim = Simulation(bodies, dt=min(PREDICTION_DT, safe or PREDICTION_DT))
+    sim.relativity = relativity      # Einstein's correction, if switched on in the Physics lab
     sim.move_to_center_of_mass()
     names = sim.names
 
@@ -274,6 +275,7 @@ def predict(event, start_date, progress=None):
     when_ours = datetime.fromisoformat(start_date) + timedelta(seconds=t_ours)
     result = {
         "event": event,
+        "relativity": relativity,
         "days_simulated": t_ours / DAY,
         "time_ours": when_ours,
         "time_nasa": datetime.fromisoformat(event["time"]),
@@ -294,6 +296,12 @@ def predict(event, start_date, progress=None):
     return result
 
 
+def predict_html(key, start_date, relativity=False, progress=None):
+    """predict() + describe() for the event with this key: what the sidebar shows."""
+    event = next(e for e in EVENTS if e["key"] == key)
+    return describe(predict(event, start_date, progress=progress, relativity=relativity))
+
+
 def describe(result):
     """The prediction-vs-NASA table, as HTML for the sidebar."""
     e = result["event"]
@@ -309,11 +317,14 @@ def describe(result):
         rows.append(("Gamma", f"{result['gamma']:+.4f}", f"{e['gamma']:+.4f}",
                      f"{result['gamma_error']:+.4f} ({result['gamma_error_km']:+,.0f} km)"))
         rows.append(("Type", result["type"], e["type"], "&#10003;" if result["type"] == e["type"] else "&#10007;"))
+    physics = ("Newton + Einstein's correction" if result.get("relativity")
+               else "Newton only; switch on relativity in the Physics lab to compare")
     head = "<tr><th></th><th>Ours</th><th>NASA</th><th>Diff</th></tr>"
     body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td></tr>" for a, b, c, d in rows)
     return (f"<table class='ss-evt-table'>{head}{body}</table>"
             f"<span class='ss-note'>Predicted from NASA's {result['days_simulated']:.0f}-day-old starting "
-            f"positions with our own physics. <a href='{e['source']}' target='_blank'>NASA source</a></span>")
+            f"positions with our own physics ({physics}). "
+            f"<a href='{e['source']}' target='_blank'>NASA source</a></span>")
 
 
 # ---------------------------------------------------------------------------
