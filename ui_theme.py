@@ -40,6 +40,8 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color:#dfe6ee; }
 .ss-hud .ss-date { font-size:22px; font-weight:600; letter-spacing:0.02em; color:#fff; }
 .ss-hud .ss-info { font-size:13px; color:#b9c6d6; }
 .ss-hud .ss-hint { font-size:12px; color:#7f8ea3; }
+/* the coloured badges wrap onto a second line instead of being cut off (found by testing) */
+.ss-hud .ss-exp-badge, .ss-hud .ss-evt-badge, .ss-hud .ss-mis-badge { white-space:normal; }
 
 /* --- the sidebar (VPython's caption area) --- */
 .ss-panel { position:fixed; top:0; right:0; height:100vh; width:340px; box-sizing:border-box;
@@ -69,16 +71,24 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color:#dfe6ee; }
                                          width:15px; height:15px; top:-5px; outline:none; }
 
 /* --- the folding sections: Experimental simulation (orange) and Real events (teal) --- */
-.ss-panel .ss-exp-h, .ss-panel .ss-evt-h, .ss-panel .ss-phy-h { cursor:pointer; user-select:none; }
-.ss-panel .ss-exp-h::after, .ss-panel .ss-evt-h::after, .ss-panel .ss-phy-h::after { content:"  \\25B8"; }
-.ss-panel .ss-exp-h.open::after, .ss-panel .ss-evt-h.open::after, .ss-panel .ss-phy-h.open::after { content:"  \\25BE"; }
+.ss-panel .ss-exp-h, .ss-panel .ss-evt-h, .ss-panel .ss-phy-h, .ss-panel .ss-mis-h { cursor:pointer; user-select:none; }
+.ss-panel .ss-exp-h::after, .ss-panel .ss-evt-h::after, .ss-panel .ss-phy-h::after, .ss-panel .ss-mis-h::after { content:"  \\25B8"; }
+.ss-panel .ss-exp-h.open::after, .ss-panel .ss-evt-h.open::after, .ss-panel .ss-phy-h.open::after, .ss-panel .ss-mis-h.open::after { content:"  \\25BE"; }
 .ss-panel .ss-fold { display:none; padding:4px 0 6px 10px; }
 .ss-panel .ss-fold.open { display:block; }
 .ss-panel .ss-exp-h { color:#f0a23a; border-bottom-color:rgba(240,162,58,0.35); }
 .ss-panel .ss-exp { border-left:2px solid rgba(240,162,58,0.6); background:rgba(240,162,58,0.05); }
 .ss-panel .ss-evt-h { color:#4fd1c5; border-bottom-color:rgba(79,209,197,0.35); }
 .ss-panel .ss-evt { border-left:2px solid rgba(79,209,197,0.6); background:rgba(79,209,197,0.05); }
-.ss-panel .ss-evt select, .ss-panel .ss-phy select { width:100%; max-width:290px; }
+.ss-panel .ss-evt select, .ss-panel .ss-phy select, .ss-panel .ss-mis select { width:100%; max-width:290px; }
+.ss-panel .ss-mis-h { color:#fc8181; border-bottom-color:rgba(252,129,129,0.35); }
+.ss-panel .ss-mis { border-left:2px solid rgba(252,129,129,0.6); background:rgba(252,129,129,0.05); }
+.ss-panel .ss-mis .ss-evt-table th { color:#fc8181; }
+.ss-panel img.ss-plot { width:100%; border-radius:6px; margin:6px 0; cursor:zoom-in; }
+img.ss-plot.ss-zoom { position:fixed; z-index:9999; left:50%; top:50%; transform:translate(-50%,-50%);
+                      width:min(92vw, 900px); height:auto; cursor:zoom-out; box-shadow:0 0 0 100vmax rgba(0,0,0,0.75); }
+.ss-hud .ss-mis-badge { margin-top:6px; padding:4px 9px; border-radius:6px; max-width:560px; font-size:12.5px;
+                        background:rgba(252,129,129,0.92); color:#1b0000; text-shadow:none; }
 .ss-panel .ss-phy-h { color:#b794f6; border-bottom-color:rgba(183,148,246,0.35); }
 .ss-panel .ss-phy { border-left:2px solid rgba(183,148,246,0.6); background:rgba(183,148,246,0.05); }
 .ss-panel .ss-phy .ss-evt-table th { color:#b794f6; }
@@ -178,7 +188,7 @@ JS = """
     // 2b. Fold the sections between marker spans (ss-<name>-start .. ss-<name>-end)
     //     into one panel that opens and closes when its coloured title is
     //     clicked: the Experimental simulation (exp) and Real events (evt) tabs.
-    ['exp', 'evt', 'phy'].forEach(function (name) {
+    ['exp', 'evt', 'phy', 'mis'].forEach(function (name) {
       var start = document.getElementById('ss-' + name + '-start');
       var end = document.getElementById('ss-' + name + '-end');
       if (!start || !end) return;
@@ -193,6 +203,19 @@ JS = """
           box.classList.toggle('open'); title.classList.toggle('open');
         });
       }
+    });
+
+    // 2c. Click a plot (e.g. the porkchop) to see it big; click again to close.
+    //     A COPY is shown on the page itself: inside the sliding sidebar,
+    //     "position: fixed" is trapped by the panel's transform (found by testing).
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.classList || !t.classList.contains('ss-plot')) return;
+      if (t.classList.contains('ss-zoom')) { t.remove(); return; }
+      var big = t.cloneNode(true);
+      big.classList.add('ss-zoom');
+      big.title = 'Click to close';
+      document.body.appendChild(big);
     });
 
     // 3. Keyboard: H toggles the panel, Esc closes it, keys never scroll the page

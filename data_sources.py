@@ -115,14 +115,27 @@ TEXTURES = {"Earth": "earth"}
 # Talking to NASA
 # ---------------------------------------------------------------------------
 def _load_cache():
-    if CACHE_FILE.exists():
-        return json.loads(CACHE_FILE.read_text())
-    return {}
+    if not CACHE_FILE.exists():
+        return {}
+    try:
+        return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        # A damaged cache must not stop the program: it only holds copies of
+        # NASA's answers. Keep the bad file for inspection and start afresh
+        # (everything needed is simply downloaded again).
+        broken = CACHE_FILE.with_suffix(".broken.json")
+        CACHE_FILE.replace(broken)
+        print(f"  Warning: {CACHE_FILE.name} was damaged; moved it to {broken.name} and starting a new cache.")
+        return {}
 
 
 def _save_cache(cache):
     CACHE_FILE.parent.mkdir(exist_ok=True)
-    CACHE_FILE.write_text(json.dumps(cache, indent=2))
+    # Another process (e.g. a Physics lab run) may have saved new answers since
+    # we loaded the file. Merge them in so neither process wipes out the other's.
+    merged = _load_cache()
+    merged.update(cache)
+    nasa_api.save_text_safely(CACHE_FILE, json.dumps(merged, indent=2))
 
 
 def fetch_state_vector(horizons_id, date, id_type=None, **vector_options):
@@ -465,6 +478,30 @@ def make_swarm(spec, date, sun, skip_ids=(), skip_names=()):
              is_test_particle=True, radius=1e3, color=color, swarm=label)
         for n, k in enumerate(keep)
     ]
+
+
+def fetch_state_table(horizons_id, start, stop, step="1m"):
+    """
+    Many states at once: Horizons gives a whole TABLE of positions and
+    velocities from `start` to `stop` every `step` ("1m" = every minute) in
+    ONE request. Used to find NASA's exact moment of closest approach in a
+    flyby (gravity_assist.py). Cached like fetch_state_vector.
+    Returns (times as Julian Days, positions (N, 3) in m, velocities (N, 3) in m/s).
+    """
+    key = f"{horizons_id}|table|{start}|{stop}|{step}"
+    cache = _load_cache()
+    if key not in cache:
+        from astroquery.jplhorizons import Horizons   # only when downloading
+        query = Horizons(id=horizons_id, location="500@0",
+                         epochs={"start": start, "stop": stop, "step": step})
+        table = query.vectors(refplane="ecliptic")    # times are TDB, as everywhere else
+        cache[key] = {"name": str(table[0]["targetname"]),
+                      "jd": [float(x) for x in table["datetime_jd"]],
+                      "pos": (np.column_stack([table["x"], table["y"], table["z"]]).astype(float) * AU).tolist(),
+                      "vel": (np.column_stack([table["vx"], table["vy"], table["vz"]]).astype(float) * AU / DAY).tolist()}
+        _save_cache(cache)
+    entry = cache[key]
+    return np.array(entry["jd"]), np.array(entry["pos"]), np.array(entry["vel"])
 
 
 def julian_date(date):

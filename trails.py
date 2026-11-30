@@ -89,6 +89,17 @@ class OrbitTrails:
                 "next": 0.0,
             }
 
+    def add(self, name, color, period):
+        """A trail for a body added later (the Mission planner's spacecraft)."""
+        self.trails[name] = {
+            "curve": curve(color=vector(*color) * 0.7, radius=0.01, emissive=True, visible=self._visible),
+            "radius": 0.01,
+            "times": deque(),
+            "period": period,
+            "every": DAY / 4,
+            "next": 0.0,
+        }
+
     def update(self, sim_time):
         """Call each frame after the simulation has moved."""
         for name, t in self.trails.items():

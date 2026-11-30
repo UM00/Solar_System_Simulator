@@ -26,6 +26,10 @@ HOW THE DOTS ARE UPDATED (all found by testing)
   presses in time, and the camera ignored the keyboard. When paused, or
   zoomed far out where the belt barely moves on screen, almost nothing is
   sent at all.
+- The swarms TAKE TURNS going first, and wrongly sized dots count as
+  changed. While many dots of a swarm are far too big (the camera just flew
+  in fast from far away), that swarm is hidden until it has caught up;
+  otherwise they showed up as giant blobs next to the camera.
 - The messages are built straight from NumPy arrays, skipping VPython's
   per-point vector objects. That cut the Python-side cost from about the
   cost of all the physics to ~1 ms per frame.
@@ -57,6 +61,8 @@ from vpython import mag, points, vector
 DOTS_PER_FRAME = 150        # at most this many dots sent per frame
 SIZE_PER_DISTANCE = 0.0016  # dot radius / (camera's distance from the Sun)
 POSITION_TOLERANCE = 0.0005 # a dot is re-sent once it has moved this x its distance from the camera
+OVERSIZE = 3.0              # a dot this many times too big (camera flew in fast) counts as "oversized"
+OVERSIZE_SHARE = 0.1        # hide a cloud while more than this share of its dots are oversized
 
 
 def _send(cloud, method, val):
@@ -131,11 +137,28 @@ class SwarmClouds:
         cam = np.array([camera_pos.x, camera_pos.y, camera_pos.z])
         r = self._radius or 0.02
         budget = DOTS_PER_FRAME
-        for group in self.groups.values():
-            if not group["visible"] or budget <= 0:
+        # TAKE TURNS: a different swarm goes first each frame. Found by testing:
+        # with a fixed order, after a time jump the main belt used the whole
+        # budget for seconds and the trojans got none at all.
+        groups = list(self.groups.values())
+        self._turn = (getattr(self, "_turn", -1) + 1) % max(len(groups), 1)
+        for group in groups[self._turn:] + groups[:self._turn]:
+            if not group["visible"]:
                 continue   # hidden swarms cost nothing: no updates sent
             if group["cloud"] is None:
                 self._create(group)
+                continue
+            # Flying in fast from far away (e.g. following the spacecraft from the
+            # overview), the dots still have their far-away size for a few frames
+            # and show up as giant blobs right next to the camera (found by testing).
+            # While many of them are far too big, hide the whole cloud (one message)
+            # and show it again once they have caught up. Checked BEFORE the budget,
+            # so a swarm that gets no updates this frame is still hidden.
+            hide = np.mean(group["sent_radius"] > OVERSIZE * r) > OVERSIZE_SHARE
+            if hide != group.get("resizing", False):
+                group["resizing"] = hide
+                group["cloud"].visible = not hide
+            if budget <= 0:
                 continue
             idx = group["indices"]
             xyz = self._screen_positions(idx)
@@ -144,8 +167,9 @@ class SwarmClouds:
             moved = np.linalg.norm(xyz - group["sent_pos"], axis=1) / np.maximum(tolerance, 1e-12)
             stale = (moved > 1) | (np.abs(group["sent_radius"] - r) > 0.05 * r) | (alive != group["sent_alive"])
             todo = np.flatnonzero(stale)
-            if todo.size > budget:                            # most-changed first
-                todo = todo[np.argsort(-moved[todo])[:budget]]
+            if todo.size > budget:                            # most-changed first (moved, or wrong size)
+                change = np.maximum(moved, 10 * np.abs(group["sent_radius"] / r - 1))
+                todo = todo[np.argsort(-change[todo])[:budget]]
             budget -= todo.size
             cloud = group["cloud"]
             for n, p, a in zip(todo.tolist(), xyz[todo].tolist(), alive[todo].tolist()):
@@ -170,7 +194,7 @@ class SwarmClouds:
     def set_visible(self, label, on):
         self.groups[label]["visible"] = on
         if self.groups[label]["cloud"] is not None:
-            self.groups[label]["cloud"].visible = on
+            self.groups[label]["cloud"].visible = on and not self.groups[label].get("resizing", False)
 
     def count(self, label):
         return len(self.groups[label]["indices"])

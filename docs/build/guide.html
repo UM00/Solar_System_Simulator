@@ -83,7 +83,7 @@
   <p>This document explains everything in this project: what each file does, the physics behind every
   line, and why it's built the way it is. It's also a general introduction to how solar system
   simulators work. You should be able to read it start to finish and then build one of your own.</p>
-  <p><b>Built:</b> 2026-11-29 16:08 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>4827215</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>78</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>586</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>103</td></tr><tr><td><code>nasa_api.py</code></td><td>408</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>rings.py</code></td><td>114</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>176</td></tr><tr><td><code>trails.py</code></td><td>140</td></tr><tr><td><code>ui_theme.py</code></td><td>246</td></tr><tr><td><code>visualize.py</code></td><td>841</td></tr></table>
+  <p><b>Built:</b> 2026-11-29 21:02 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>8820688</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>78</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>103</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>437</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>rings.py</code></td><td>114</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>200</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1095</td></tr></table>
   <p class="muted" style="font-size:9pt">The source of this PDF is <code>docs/source/guide.html</code>. Rebuild with
   <code>python docs/build_docs.py</code>. Appendix A (code reference) and Appendix B (current settings) are generated
   from the code at build time, so they always match the code.</p>
@@ -143,6 +143,10 @@
     <li class="sub"><a href="#s37">37. Einstein's relativity and Mercury</a></li>
     <li class="sub"><a href="#s38">38. Better integrators: RK4 and Yoshida</a></li>
     <li class="sub"><a href="#s39">39. Chaos: the butterfly test</a></li>
+    <li class="tpart">Part XII: Mission planner</li>
+    <li class="sub"><a href="#s40">40. Planning a trip to Mars</a></li>
+    <li class="sub"><a href="#s41">41. Flying it: corrections and capture</a></li>
+    <li class="sub"><a href="#s42">42. Gravity assists: Juno and New Horizons</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -802,7 +806,13 @@ with no API key. NASA has no single "everything" API, so this project combines s
 <div class="callout project"><span class="callout-title">Caching</span>
 Every download is saved: positions in <code>data/horizons_cache.json</code>, everything else in <code>data/nasa_cache/</code>.
 The second run is instant, works offline, and doesn't burden NASA's servers. Delete the files (or pass <code>refresh=True</code>)
-to fetch fresh data. Always cache slow or remote data in scientific code.</div>
+to fetch fresh data. Always cache slow or remote data in scientific code.
+<br><br><b>Saving safely.</b> A plain "write the file" first <i>empties</i> the file and then fills it. If the program stops in between
+(Ctrl+C, the window closed, or two of our processes saving at the same moment), the cache is left empty and the next start crashed with
+<code>JSONDecodeError: Expecting value</code>. So <code>nasa_api.save_text_safely()</code> writes a temporary file and then swaps it in
+with <code>os.replace()</code>, which happens in one step: the file is always either the old complete version or the new one. Saving also
+re-reads the file and merges, so a Physics lab process and the main program don't erase each other's downloads. If the file is ever
+damaged anyway, it is moved aside to <code>horizons_cache.broken.json</code> and the data is simply downloaded again.</div>
 
 <h2 id="s20">20. JPL Horizons: positions and velocities</h2>
 <p>We ask Horizons for <b>state vectors</b> with three settings: <code>location="500@0"</code> (measure from the Solar System
@@ -1017,6 +1027,24 @@ event (a distance, or an eclipse's gamma), with <code>shadow_positions()</code> 
 (Section 38), and <code>butterfly()</code> follows twin asteroids 1 metre apart (Section 39). It can also be used from Python directly,
 e.g. <code>python -c "import physics_lab; print(physics_lab.butterfly())"</code>.</p>
 
+<h3><code>mission_planner.py</code>: planning a trip to Mars</h3>
+<p><code>hohmann()</code> (the textbook transfer), <code>lambert()</code> (the core tool: the orbit between two points in a given time,
+vectorised with NumPy), <code>porkchop()</code> (60,551 Lambert solutions drawn with matplotlib and compared with NASA's handbook),
+<code>fly()</code> (the behind-the-scenes test flight), and the navigation helpers <code>correction_burn()</code>,
+<code>launch_solution()</code> and <code>capture_burn()</code> used by the 3D view (Sections 40–41).</p>
+
+<h3><code>gravity_assist.py</code>: slingshots, checked against real missions</h3>
+<p><code>slingshot_report()</code> (how much each planet can give, from the hyperbola's turn angle), <code>check_flyby()</code> (fly
+Juno past Earth or New Horizons past Jupiter from NASA's state weeks before, with and without the planet's pull, and compare with NASA's
+trajectory), and <code>FLYBYS</code>, the real cases with NASA's published figures (Section 42). It uses
+<code>data_sources.fetch_state_table()</code>, which fetches a whole table of states (e.g. every minute) from Horizons in one request.</p>
+
+<h3><code>mission_view.py</code>: the mission in the 3D view</h3>
+<p><code>Mission</code> is a small state machine (travel, launch, cruise, approach, orbit) that time-travels to launch day, adds the
+spacecraft, pauses the clock while each correction burn is computed in a separate process, and brakes into orbit at the closest point
+to Mars (Section 41). <code>FlybyReplay</code> replays a real gravity assist the same way (Section 42). It is only loaded when
+"Launch in 3D" or "Replay in 3D" is clicked.</p>
+
 <h3><code>rings.py</code>: Saturn's rings</h3>
 <p><code>SaturnRings</code> builds one thin annulus per ring (C, B, Cassini Division, A, F) from NASA's ring table, sizes them to Saturn's drawn
 radius, tilts them to Saturn's real pole with <code>orient()</code>, and moves them with Saturn each frame (Sections 11 and 28).</p>
@@ -1134,6 +1162,11 @@ second. A hidden swarm (sidebar checkbox) sends nothing at all.</li>
 <li><b>Size travels with each dot.</b> Dots are sized in world units in proportion to the camera's distance from the Sun (perspective in
 reverse, as for trails). Changing the whole cloud's radius doesn't resize dots that already exist, so the size is sent along with each dot's
 new position.</li>
+<li><b>Fair turns, and no giant dots.</b> Found while testing the Mission planner: after a time jump every belt dot needs updating, and with
+a fixed order the main belt used the whole 150-dot budget for seconds while the Jupiter trojans got none. Flying in fast from the overview,
+their dots kept their far-away size and showed up as giant blue blobs next to the camera. Now the swarms take turns going first, wrongly
+sized dots count as "changed" too, and while more than 10% of a swarm's dots are over 3× too big, the whole swarm is hidden (one message)
+until it has caught up, which takes a fraction of a second at normal frame rates.</li>
 </ul>
 <p>The asteroids themselves are full members of the simulation (in its slow lane, Section 16). Only their drawing is simplified.</p>
 
@@ -1156,6 +1189,9 @@ Trails glow (emissive), so the Sun's lighting doesn't darken them.</li>
 
 <h2 id="s29">29. The free-flying camera</h2>
 <p>VPython's built-in camera always <b>orbits a fixed point</b>. <code>camera.py</code> replaces it with a spaceship-style camera.</p>
+<p><b>At start-up</b> the camera follows <b>Earth</b> and time runs at <b>1 day per second</b> (<code>DAYS_PER_SECOND</code> in
+<code>main.py</code>), so you see Earth turning and the Moon moving right away. Choose "(free flight)" in the Follow menu to fly freely, or
+"Overview" to see the whole Solar System.</p>
 <table>
   <tr><th>Control</th><th>Action</th></tr>
   <tr><td>W / S, A / D, E (or Space) / Q</td><td>Thrust forward/back, left/right, up/down</td></tr>
@@ -1277,6 +1313,8 @@ Which single planet matters most for Earth? When your prediction is wrong, find 
   <tr><td>First start with a new belt size is slow</td><td>The new orbits are downloaded once (a few seconds), then cached in <code>data/nasa_cache/</code></td></tr>
   <tr><td>Animation slow with many bodies</td><td>Fewer asteroids/moons, or lower the time speed. Fast moons (Phobos) force tiny steps</td></tr>
   <tr><td>A moon flies away or crashes</td><td><i>dt</i> too large for its orbit; keep <code>suggest_time_step()</code> enabled</td></tr>
+  <tr><td><code>JSONDecodeError: Expecting value</code> at start-up</td><td>An empty cache file from an interrupted save (before the
+  2026-11-29 fix). Now handled automatically; with an old copy of the code, delete <code>data/horizons_cache.json</code></td></tr>
   <tr><td>NASA data looks stale / offline errors</td><td>Delete <code>data/horizons_cache.json</code> and <code>data/nasa_cache/</code> and re-run with internet</td></tr>
   <tr><td><code>import vpython</code> opens a browser tab</td><td>That's how VPython works; test physics with <code>check_accuracy.py</code> instead</td></tr>
 </table>
@@ -1595,6 +1633,191 @@ the same flyby, were so visible for Apophis until relativity was added. (Real ch
 stay predictable for millions of years, but not for billions.)</p>
 </section>
 
+<!-- ============================== PART XII ============================== -->
+<section class="part">
+<div class="part-label">Part XII</div>
+<h1>Mission planner</h1>
+<p>The sidebar's red <b>🚀 Mission planner</b> section plans a trip to Mars in the real 2026 launch window, checks the plan against NASA's
+mission design handbook, and flies it, behind the scenes or live in the 3D view. Like every tab, it loads and computes nothing until a button
+is clicked; the heavy work runs in a separate process (Section 36).</p>
+
+<h2 id="s40">40. Planning a trip to Mars</h2>
+<p><b>The big idea: you don't fly <i>at</i> Mars, you fly to where Mars <i>will be</i>.</b> A spacecraft leaving Earth is already moving
+with Earth around the Sun at about 30 km/s; the rocket adds only a few km/s. After that the engine is off and the spacecraft simply orbits
+the Sun, like a small planet, on an ellipse that should cross Mars's orbit exactly when Mars gets there.</p>
+
+<h3>The textbook trip: Hohmann transfer (1925)</h3>
+<p>For circular orbits the cheapest path is half an ellipse that just touches Earth's orbit (its perihelion) and Mars's orbit (its
+aphelion). Speeds come from the <b>vis-viva equation</b>, <i>v</i>² = <i>GM</i>(2/<i>r</i> − 1/<i>a</i>), and the flight time is half an
+orbit from Kepler's third law. Measured ("Hohmann" button, circles of 1 and 1.524 AU):</p>
+<table>
+  <tr><th>Burn 1: leave Earth's orbit</th><td>+2.95 km/s</td><th>Flight time</th><td>259 days</td></tr>
+  <tr><th>Burn 2: match Mars's orbit</th><td>+2.65 km/s</td><th>Mars ahead of Earth at launch</th><td>44°</td></tr>
+  <tr><th>Total</th><td>5.60 km/s</td><th>A launch window opens every</th><td>780 days (2.1 years)</td></tr>
+</table>
+<p>The 780 days is the <b>synodic period</b>, how often Earth "laps" Mars: 1 / (1/365.256 − 1/686.98). That's why Mars missions launch in
+bursts every 26 months (2026, 2028, 2031…).</p>
+
+<h3>The real tool: Lambert's problem</h3>
+<p>Real orbits are elliptical and tilted, so mission designers ask a more general question: <i>"I'm here now and want to be there in N days:
+what velocity do I need?"</i> For two positions and a flight time there is exactly one such orbit going round the Sun the usual way. Finding
+it is <b>Lambert's problem</b>. <code>lambert()</code> uses the "universal variable" method (Curtis, <i>Orbital Mechanics for Engineering
+Students</i>, Algorithm 5.2): a single unknown <i>z</i> describes how curved the orbit is, the flight time grows steadily with <i>z</i>, so
+<i>z</i> is found by <b>bisection</b> (try the middle of an interval, keep the half that contains the answer, 60 times). The
+<b>Stumpff functions</b> C(<i>z</i>) and S(<i>z</i>) let one formula cover ellipses and hyperbolas. Checked against the textbook's
+Example 5.2: both velocities match to every printed digit, e.g. <b class="v">v</b>₁ = (−5.9925, 1.9254, 3.2456) km/s.</p>
+<p>Two numbers describe a trip. <b><i>v</i><sub>∞</sub></b> ("v-infinity") is the speed left over relative to a planet once you're far
+from it. <b>C3 = <i>v</i><sub>∞</sub>²</b> at departure (in km²/s²) is the <b>launch energy</b> the rocket must supply: smaller C3 means a
+bigger payload on the same rocket. Trips going less than halfway round the Sun (under 180°) are <b>Type I</b>, longer ones <b>Type II</b>.</p>
+
+<h3>The porkchop plot</h3>
+<p>Solve Lambert for every pair (departure day, arrival day), one day apart, and colour the C3: that's a <b>porkchop plot</b>, named after
+its shape. Ours has 151 × 401 = 60,551 Lambert solutions, using Earth's and Mars's positions from <i>our own simulation</i> since
+1 January 2026. Because <code>lambert()</code> works on whole NumPy arrays at once, the bisection runs on all 60,551 trips together: about
+3.5 s, most of it simulating the planets.</p>
+<figure>
+<img src="../images/porkchop_2026.png" alt="Porkchop plot of the 2026 Earth-to-Mars window" style="width:125mm">
+<figcaption>Figure. The 2026 Earth-to-Mars window from our simulation. Colours: launch energy C3; dashed: days of flight; + and ×: our lowest
+Type I and Type II points. The two lobes are Type I (bottom right) and Type II (top left); they meet at the 180° line, where C3 shoots up.</figcaption>
+</figure>
+<p><b>Compared with NASA</b> (<i>Interplanetary Mission Design Handbook: Earth-to-Mars Mission Opportunities 2026 to 2045</i>,
+NASA/TM-2010-216764, Table 2; NASA used the same patched-conic method). On NASA's own dates our numbers agree closely:</p>
+<table>
+  <tr><th>NASA's optimum</th><th>C3 (km²/s²), NASA / ours</th><th>Launch direction (RA, Dec), NASA / ours</th><th>Arrival <i>v</i><sub>∞</sub> (km/s), NASA / ours</th></tr>
+  <tr><td>Type I, 14 Nov 2026 → 9 Aug 2027</td><td>11.11 / 11.10</td><td>120°, 28.28° / 119.5°, 28.4°</td><td>2.915 / 2.915</td></tr>
+  <tr><td>Type II, 31 Oct 2026 → 19 Aug 2027</td><td>9.144 / 9.18</td><td>130.7°, 23.16° / 130.6°, 23.2°</td><td>2.729 / 2.728</td></tr>
+  <tr><td>Type II slowest arrival, 6 Nov 2026 → 8 Sep 2027</td><td>9.646 / 9.58</td><td>130°, 32.8° / 129.8°, 32.9°</td><td>2.565 / 2.564</td></tr>
+</table>
+<p>The lowest points of <i>our</i> plot: Type II on 31 Oct 2026 → 20 Aug 2027 at C3 9.18, a day from NASA's. Type I on 13 Nov 2026 →
+11 Aug 2027 at C3 10.70, which is lower than NASA's 11.11 but sits at 178.8° around the Sun, right next to the 180° line where the orbit's
+tilt becomes extremely sensitive; NASA's is 2 days away at 176.8°. We haven't confirmed why NASA's optimiser stops there.</p>
+<p>The launch direction is given as right ascension and declination, the sky's longitude and latitude measured from Earth's equator. They are found by rotating the
+departure <i>v</i><sub>∞</sub> from our ecliptic frame into Earth's equatorial frame (Earth's 23.44° tilt, as in Section 11).</p>
+
+<h2 id="s41">41. Flying it: corrections and capture</h2>
+<p>Lambert's answer only feels the Sun (a "patched conic" plan). Our N-body simulation also has Earth, Jupiter and the rest pulling. So
+<b>"Test flight"</b> flies the plan twice, starting 1 million km from Earth (past the Moon) with the speed it would have there after
+escaping from a low orbit (energy: <i>v</i>² = <i>v</i><sub>∞</sub>² + 2<i>GM</i>/<i>r</i>):</p>
+<ul>
+<li><b>A. Sun-only plan, no corrections</b>: Lambert's velocity, aimed from the real starting point.</li>
+<li><b>B. Like a real mission</b>: the launch is aimed with every planet's pull included, then three small <b>trajectory correction
+maneuvers</b> (TCMs) 30 days after launch and 30 and 5 days before arrival, then a braking burn at Mars.</li>
+</ul>
+<p><b>How a correction burn is computed</b> (<code>correction_burn()</code>, what navigators do): copy the Solar System, simulate ahead
+to the arrival date, and see where the spacecraft ends up compared with the aim point. Then pretend the aim point is off by the opposite
+amount and ask Lambert for the velocity to get there. Repeat until the predicted miss is under 1 km; each round removes most of the
+error.</p>
+<p><b>Don't aim at Mars's centre.</b> The aim point is 30,000 km to the side of Mars. Mars's gravity then bends the path inwards
+("gravitational focusing"): the closest point of a hyperbola with impact parameter <i>b</i> is
+<i>r</i><sub>p</sub> = (μ/<i>v</i><sub>∞</sub>²)(√(1 + (<i>b v</i><sub>∞</sub>²/μ)²) − 1), about 24,700 km for <i>b</i> = 30,000 km.</p>
+<p><b>Capture.</b> At the closest point the spacecraft brakes onto an ellipse reaching 100,000 km from Mars. The new speed comes from
+vis-viva again; real orbiters also start in such stretched "capture orbits" and lower them later.</p>
+<h3>Results (measured, "Test flight")</h3>
+<table>
+  <tr><th></th><th>Type II (31 Oct 2026 → 19 Aug 2027)</th><th>Type I (14 Nov 2026 → 9 Aug 2027)</th></tr>
+  <tr><td>A. Sun-only plan passes Mars at</td><td>11,279,659 km</td><td>8,087,644 km</td></tr>
+  <tr><td>B. Launch aim, difference from A</td><td>123.3 m/s</td><td>126.8 m/s</td></tr>
+  <tr><td>&nbsp; C3 actually flown (plan)</td><td>9.13 (9.18)</td><td>10.78 (11.10)</td></tr>
+  <tr><td>&nbsp; Rocket's last burn from a 200 km orbit</td><td>3.63 km/s</td><td>3.70 km/s</td></tr>
+  <tr><td>&nbsp; TCM-1, TCM-2, TCM-3</td><td>0.00, 4.23, 24.03 m/s</td><td>0.03, 3.53, 21.59 m/s</td></tr>
+  <tr><td>&nbsp; Closest to Mars (above the surface)</td><td>24,830 km (21,441 km)</td><td>25,300 km (21,911 km)</td></tr>
+  <tr><td>&nbsp; Braking burn</td><td>1.61 km/s</td><td>1.75 km/s</td></tr>
+  <tr><td>&nbsp; In orbit 30 days later</td><td>yes (≤ 100,035 km)</td><td>yes (≤ 100,034 km)</td></tr>
+</table>
+<p><b>Reading it.</b> The Sun-only plan misses by 8–11 million km, mostly because Earth's own pull bends the path during the first days
+(the plan treats Earth as a point it leaves instantly). Aiming the launch with every planet's pull fixes almost all of it. The closest
+passes match the focusing formula (24,700 km). The last correction is the largest because the look-ahead copy treats Mars as massless, so
+that it can aim at a point beside Mars; as Mars's pull grows during the approach, the final burn makes up for it. Real missions model
+everything and their TCMs are usually smaller, but the idea is the same.</p>
+
+<h3>Launch in 3D</h3>
+<p>"Launch in 3D" flies the chosen trip live. The view time-travels to launch day (NASA's positions, as in "Show me"), mission control aims
+the launch in a separate process while the clock is <b>held</b>, and the spacecraft appears 1 million km from Earth with its own
+trail. It is drawn as a small <b>satellite</b>, not a ball, so it can't be mistaken for a moon or asteroid: a gold box (real craft are wrapped
+in gold foil to keep their temperature steady), two blue solar panels and a white dish antenna, glued into one VPython <code>compound</code>
+so it moves as one object. The dish always turns to point at <b>Earth</b>, as real deep-space craft do to talk to NASA's Deep Space
+Network; it is only re-aimed after Earth's direction has changed by 3°, to keep messages to the browser few. (A compound has a size, not a
+radius, so it is given a <code>radius</code> attribute too: the camera uses it to decide how close to follow.) The cruise plays at 2 days per second; at each TCM the clock holds for a second or two while the burn is computed. Two days before
+arrival it switches to 5-minute steps and slow motion, follows Mars, and brakes into orbit at the closest point. A red badge shows the day
+of the trip, the distance to Mars, the speed around the Sun and the next burn; the sidebar keeps a mission log. Measured live for the
+Type I trip: launch C3 10.78, TCMs 0.03, 3.52 and 23.98 m/s, closest 25,334 km from Mars's centre (21,945 km up), braking burn 1.74 km/s,
+in orbit. That's within a few tens of km of the test flight; the live view also has the moons and a smaller time step.</p>
+<p><b>Drawing the spacecraft.</b> Planets are drawn about 150× too big, so a spacecraft 25,000 km from Mars would be drawn <i>inside</i>
+the Mars sphere. Near each planet the spacecraft is pushed outwards with the moons' mapping (Section 28), but only by the <i>extra</i>
+amount that mapping adds over the true distance. Far from the planets the extra is zero, so it smoothly returns to its true position.</p>
+<div class="callout"><span class="callout-title">A bug found by testing</span>
+In the first live test the braking burn fired 466,000 km from Mars, two days early. At very slow speeds some frames take no physics step
+at all, the distance stays <i>equal</i>, and "not getting closer" was read as "we just passed the closest point". Now it brakes only when the
+distance has clearly started growing again, and if the closest pass is too far out to brake into the planned orbit it reports a miss.</div>
+<div class="callout warn"><span class="callout-title">What this leaves out</span>
+The launch itself (rocket stages, the climb to orbit), the exact launch time of day, the declination limits of a real launch site, the
+spacecraft's own thrust during burns (ours are instant velocity changes, "impulsive burns"), and aerobraking. Gravity assists (swinging
+past a planet to gain speed, as Voyager did) are in the next section.</div>
+
+<h2 id="s42">42. Gravity assists: Juno and New Horizons</h2>
+<p>A <b>gravity assist</b> ("slingshot") lets a spacecraft steal speed from a planet without using fuel. The sidebar's
+<b>3. Gravity assists</b> part of the Mission planner explains it and checks it against two real missions.</p>
+
+<h3>How it works</h3>
+<p>Seen <b>from the planet</b>, a passing spacecraft follows a hyperbola: it falls in, swings round and leaves with exactly the speed it
+arrived with. No energy is gained in the planet's own frame (energy conservation, Section 8). Only the <b>direction</b> has turned, by</p>
+<div class="eq">sin(δ/2) = 1 / (1 + <i>r</i><sub>p</sub> <i>v</i><sub>∞</sub>² / <i>GM</i>)</div>
+<p>(<i>r</i><sub>p</sub>: closest distance to the planet's centre; <i>v</i><sub>∞</sub>: speed relative to the planet, far away). Closer and
+slower passes turn more. But the planet itself moves around the Sun (Earth at 30 km/s, Jupiter at 13 km/s), and seen <b>from the Sun</b> the
+spacecraft's velocity is <i>planet's velocity + velocity relative to the planet</i>. Turning the second arrow changes the length of the sum:
+pass <b>behind</b> the planet and you are swung forward, along with it, and speed up; pass in front and you slow down. The largest possible
+change is 2 <i>v</i><sub>∞</sub> sin(δ/2). The energy isn't free: the planet loses exactly the momentum the spacecraft gains, but planets
+are so heavy that their change is unmeasurably small.</p>
+<p>"How a slingshot works" computes this for a spacecraft arriving at 6 km/s and passing as low as is safe:</p>
+<table>
+  <tr><th>Fly past</th><th>Lowest pass</th><th>Turn</th><th>Most speed change</th></tr>
+  <tr><td>Venus</td><td>300 km</td><td>72°</td><td>7.0 km/s</td></tr>
+  <tr><td>Earth</td><td>300 km</td><td>77°</td><td>7.5 km/s</td></tr>
+  <tr><td>Mars</td><td>300 km</td><td>28°</td><td>2.9 km/s</td></tr>
+  <tr><td>Jupiter</td><td>300,000 km (radiation belts)</td><td>130°</td><td>10.9 km/s</td></tr>
+  <tr><td>Saturn</td><td>100,000 km</td><td>121°</td><td>10.4 km/s</td></tr>
+</table>
+
+<h3>Real flybys, checked against NASA</h3>
+<p>NASA's Horizons system also holds the reconstructed paths of real spacecraft (with negative ids: Juno is −61, New Horizons −98).
+"Check against NASA" takes the spacecraft's state from Horizons weeks before the flyby, flies it through with our physics (1-hour steps,
+then 10-second steps near Earth or 2-minute steps near Jupiter), and compares. NASA's own closest approach is found from a Horizons table
+of positions every minute, with the same parabola trick as in Section 36. It also flies the same start with the planet's pull switched off,
+to see what the flyby gave.</p>
+<table>
+  <tr><th></th><th>Juno at Earth, 9 Oct 2013</th><th>New Horizons at Jupiter, 28 Feb 2007</th></tr>
+  <tr><td>Start (NASA's state)</td><td>19 Sep 2013</td><td>29 Jan 2007</td></tr>
+  <tr><td>Closest approach, ours</td><td>6,839 km from Earth's centre (468 km up), 19:22:40 TDB</td><td>2,304,705 km, 05:44:00 TDB</td></tr>
+  <tr><td>Closest approach, NASA</td><td>7,004 km (633 km up), 19:22:23 TDB</td><td>2,304,505 km, 05:44:45 TDB</td></tr>
+  <tr><td>Speed around the Sun afterwards, ours / NASA</td><td>36.92 / 36.91 km/s (29 Oct)</td><td>21.80 / 21.80 km/s (30 Mar)</td></tr>
+  <tr><td><b>What the flyby gave</b> (with − without the planet's pull)</td><td><b>+4.79 km/s</b></td><td><b>+3.16 km/s</b></td></tr>
+  <tr><td>Our position vs NASA's at the end</td><td>151,318 km apart</td><td>535 km apart</td></tr>
+</table>
+<p>NASA published: Juno closest at 19:21 UTC (= 19:22 TDB), 559 km up, its speed around the Sun rising from about 126,000 to 140,000 km/h
+(35.0 to 38.9 km/s, "more than 3.9 km/s"); New Horizons about 2.3 million km from Jupiter, which added "nearly 9,000 mph" (about 4 km/s).
+Those are measured at different moments than ours, so they don't have to match our "with − without" figure. In the live replay below,
+Juno's speed around the Sun goes from 35.0 km/s just before the flyby to 38.6 km/s just after, close to NASA's published numbers.</p>
+<p><b>Reading it.</b> New Horizons is almost perfect: 200 km off at 2.3 million km after a month, and 535 km after two. Juno's closest pass is
+165 km lower than NASA's, and because it skimmed only ~600 km above Earth, that small difference grows to 151,000 km in 20 days (the
+butterfly effect of Section 39). Starting closer to the flyby shrinks the gap steadily (from 19, 29 September, 4 and 8 October: 6,839,
+6,941, 6,959 and 6,965 km, vs NASA's 7,004), so it is a small force acting all the time, not a single burn. A likely cause is
+<b>sunlight pushing on Juno's huge solar panels</b>: roughly 60 m² on a ~3,000 kg spacecraft gives about 10⁻⁷ m/s², enough for around a
+hundred km over 20 days. The last ~40 km is probably Earth's equatorial bulge, which our point-mass Earth leaves out. We haven't confirmed
+either.</p>
+<div class="callout"><span class="callout-title">A bug found by testing</span>
+The first Juno check missed Earth by 235,000 km. Outside the flyby the code took 24-hour jumps, and one jumped straight past the start of
+the 10-second window, so Juno flew past Earth on 1-hour steps of 50,000 km each, past a planet 6,400 km in radius. Now a jump never goes
+past the start of the fine window.</div>
+
+<h3>Replay in 3D</h3>
+<p>"Replay in 3D" time-travels the view to the start date (NASA's positions for every body, as in "Show me"), puts the spacecraft (drawn as
+a satellite and labelled "Juno" or "New Horizons") where NASA says it was, follows the planet, and plays at 1 day per second. Near the
+flyby it switches to small steps and slow motion. The red badge shows the distance from the planet and the speed around the Sun, so you
+can watch the slingshot happen; the log records the closest approach. Measured in the browser: Juno's closest pass 6,773 km from Earth's
+centre (402 km up), New Horizons' 2,304,591 km from Jupiter's (NASA: 2,304,505 km). The live view differs a little from "Check against
+NASA" because it also has the moons, and the cruise uses its normal 25-minute steps.</p>
+</section>
+
 <!-- ============================== APPENDICES ============================== -->
 <section class="part">
 <div class="part-label">Appendix A</div>
@@ -1631,6 +1854,7 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>make_small_body_from_record(record, date)</code><div class='refdoc'>Build an asteroid/comet Body from a nasa_api.query_small_bodies() result.</div></div>
 <div class='ref'><code class='sig'>build_system(date, planet_names, moons=None, small_body_queries=(), extra_small_bodies=(), swarms=())</code><div class='refdoc'>Assemble a whole simulation in one call.</div></div>
 <div class='ref'><code class='sig'>make_swarm(spec, date, sun, skip_ids=(), skip_names=())</code><div class='refdoc'>Build a crowd of asteroid Bodies from ONE NASA request, e.g. {"label": "Main belt", "sb_class": "IMB,MBA,OMB", "count": 2000}</div></div>
+<div class='ref'><code class='sig'>fetch_state_table(horizons_id, start, stop, step='1m')</code><div class='refdoc'>Many states at once: Horizons gives a whole TABLE of positions and velocities from `start` to `stop` every `step` ("1m" = every minute) in ONE request. Used to find NASA's exact moment of closest approach in a flyby (gravity_assist.py). Cached like fetch_state_vector. Returns (times as Julian Days, positions (N, 3) in m, velocities (N, 3) in m/s).</div></div>
 <div class='ref'><code class='sig'>julian_date(date)</code><div class='refdoc'>"2026-01-01" (or "2026-01-01 12:00") -&gt; Julian Day number, the continuous day count astronomers use (JD 2451544.5 = midnight starting 1 Jan 2000).</div></div>
 <div class='ref'><code class='sig'>pole_vector(name, date)</code><div class='refdoc'>Unit vector of a body's NASA/IAU north pole, in OUR ecliptic frame.</div></div>
 <div class='ref'><code class='sig'>assign_spin_axes(bodies, date)</code><div class='refdoc'>Give the Sun, planets and Moon their REAL spin-axis directions.</div></div>
@@ -1661,6 +1885,14 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>ExperimentLab.days(self)</code><div class='refdoc'>Simulated days since the experiment started.</div></div>
 <div class='ref'><code class='sig'>ExperimentLab.describe(self)</code></div>
 <div class='ref'><code class='sig'>ExperimentLab.advance(self, total)</code><div class='refdoc'>Move the experiment forward by `total` seconds with adaptive steps. Returns the time covered.</div></div>
+<h3 class='refmod'>gravity_assist.py</h3>
+<p class='refsummary'>gravity_assist.py - how spacecraft steal speed from planets ("slingshots"), checked against real missions.</p>
+<div class='ref'><code class='sig'>turn_angle(r_p, v_inf, gm)</code><div class='refdoc'>How far a flyby turns the direction of travel (radians), from the hyperbola's shape.</div></div>
+<div class='ref'><code class='sig'>slingshot_report(progress=None)</code><div class='refdoc'>The theory, planet by planet: for a spacecraft arriving at 6 km/s relative to the planet and passing as low as is safe, how much can the flyby change its speed around the Sun?</div></div>
+<div class='ref'><code class='sig'>craft_body(flyby, date)</code><div class='refdoc'>The spacecraft, where NASA says it was on `date` (a massless test particle).</div></div>
+<div class='ref'><code class='sig'>nasa_closest(flyby)</code><div class='refdoc'>NASA's closest approach, from Horizons tables every minute around it (plus a parabola).</div></div>
+<div class='ref'><code class='sig'>fly_through(flyby, planet_gravity=True, progress=None, share=(0.0, 1.0))</code><div class='refdoc'>Our simulation, from NASA's state at `start` to `end`: Sun, planets, Moon and the spacecraft. Small steps (flyby["fine"]) near the planet. planet_gravity=False switches the planet's pull off: "what if there had been no flyby?" Returns closest (time JD, distance m), final heliocentric speed and position.</div></div>
+<div class='ref'><code class='sig'>check_flyby(key='juno', progress=None)</code><div class='refdoc'>A real gravity assist, predicted and checked: 1. Take NASA's state of the spacecraft weeks before the flyby. 2. Fly it through the flyby with our physics. 3. Compare with NASA's trajectory: closest approach, speed after, position after. Also fly it with the planet's pull switched off to see what the flyby gave.</div></div>
 <h3 class='refmod'>integrator.py</h3>
 <p class='refsummary'>integrator.py - moving time forward by one small step `dt`.</p>
 <div class='ref'><code class='sig'>forward_euler_step(pos, vel, acc, accel_func, dt)</code><div class='refdoc'>The method from your Chapter 3 notebook. Kept here so you can compare.</div></div>
@@ -1670,8 +1902,45 @@ Private helpers (names starting with "_") are left out.</p>
 <h3 class='refmod'>main.py</h3>
 <p class='refsummary'>main.py - start the 3D Solar System.</p>
 <div class='ref'><code class='sig'>main()</code></div>
+<h3 class='refmod'>mission_planner.py</h3>
+<p class='refsummary'>mission_planner.py - plan a trip from Earth to Mars, then fly it.</p>
+<div class='ref'><code class='sig'>seconds_since_start(date)</code></div>
+<div class='ref'><code class='sig'>hohmann(r1, r2, mu=MU_SUN)</code><div class='refdoc'>Burns (m/s) and flight time (s) for a Hohmann transfer between circular orbits of radius r1 and r2, from the vis-viva equation and Kepler III.</div></div>
+<div class='ref'><code class='sig'>hohmann_report(progress=None)</code><div class='refdoc'>The textbook Earth-to-Mars trip, with 1 AU and 1.524 AU circles.</div></div>
+<div class='ref'><code class='sig'>lambert(r1, r2, tof, mu=MU_SUN, prograde=True)</code><div class='refdoc'>Velocities (v1 at r1, v2 at r2) on the orbit that goes from position r1 to position r2 in time tof. r1, r2: (..., 3) arrays; tof: (...) array. prograde: go round the Sun the usual (anticlockwise) way.</div></div>
+<div class='ref'><code class='sig'>ra_dec(v)</code><div class='refdoc'>Direction of an ecliptic vector as right ascension / declination (degrees), Earth's equatorial frame.</div></div>
+<div class='ref'><code class='sig'>ephemeris(days=900, progress=None, share=(0.0, 1.0))</code><div class='refdoc'>Run Sun + planets + Moon from START for `days` days and keep the Sun's, Earth's and Mars's state at every midnight. Returns (times, {name: (pos, vel)}).</div></div>
+<div class='ref'><code class='sig'>transfer(dep_day, arr_day, eph=None)</code><div class='refdoc'>Plan one trip: departure and arrival as day numbers since START. Heliocentric positions -&gt; Lambert -&gt; v_inf at both ends.</div></div>
+<div class='ref'><code class='sig'>porkchop_grid(step=1, progress=None)</code><div class='refdoc'>C3 and arrival v_inf for every (departure, arrival) pair, plus the transfer angle.</div></div>
+<div class='ref'><code class='sig'>porkchop(progress=None)</code><div class='refdoc'>The 2026 Earth-to-Mars window: C3 for every (departure, arrival) pair, a day apart, from our own simulated positions. Then the lowest point of each "lobe" (Type I and Type II) is compared with NASA's handbook.</div></div>
+<div class='ref'><code class='sig'>start_state(earth_pos, earth_vel, vinf_dep)</code><div class='refdoc'>Where the spacecraft starts: 1 million km from Earth in the direction of v_inf, with the speed it has there after escaping from a low orbit. ENERGY: far away it keeps v_inf; at distance r it still has to climb out of Earth's pull, so it moves a bit faster: v^2 = v_inf^2 + 2 GM / r.</div></div>
+<div class='ref'><code class='sig'>launch_dv_from_leo(c3_km2)</code><div class='refdoc'>The rocket's last burn, from a 200 km circular orbit: v_needed - v_circular (vis-viva).</div></div>
+<div class='ref'><code class='sig'>aim_offset(vinf_arr)</code><div class='refdoc'>Aim AIM_OFFSET to the side of Mars, perpendicular to the arrival direction (in the ecliptic plane). Aiming at the centre would hit it. Mars's gravity then bends the path inwards ("gravitational focusing"): passing 30,000 km to the side, it swings in to about 24,700 km.</div></div>
+<div class='ref'><code class='sig'>sun_only_velocity(state, craft_pos, t_left, offset, target='Mars')</code><div class='refdoc'>The plain Lambert plan from where the craft really is: the velocity that reaches the aim point (where the target will be + offset) if ONLY the Sun pulled. This is what a patched-conic plan, like NASA's handbook, gives.</div></div>
+<div class='ref'><code class='sig'>vinf_from(rel_vel, distance, mu=MU_EARTH)</code><div class='refdoc'>v_inf from the speed at a given distance (energy: v_inf^2 = v^2 - 2 GM / r).</div></div>
+<div class='ref'><code class='sig'>correction_burn(state, craft_pos, craft_vel, t_left, offset, target='Mars', iterations=6)</code><div class='refdoc'>What a navigator does. state: {name: {"pos", "vel", "mass"}} for the Sun, planets and Moon now (SI units, lists). t_left: seconds to arrival. 1. Simulate ahead with the current velocity; where does the craft end up compared with the aim point (target + offset)? 2. Pretend the aim point is off by the opposite amount, and ask Lambert for the velocity that would get there. Repeat until the miss is under 1 km (a few rounds: each round removes most of the error). Returns (new velocity, predicted miss in m).</div></div>
+<div class='ref'><code class='sig'>correction_burn_json(state, craft_pos, craft_vel, t_left, offset, progress=None)</code><div class='refdoc'>correction_burn() with plain lists in and out (for the separate process used by the 3D view).</div></div>
+<div class='ref'><code class='sig'>capture_burn(rel_pos, rel_vel, mu=MU_MARS)</code><div class='refdoc'>At the closest point to Mars, brake so we stay: the new speed is the speed of an ellipse from here (periapsis) out to CAPTURE_APOAPSIS (vis-viva again). Returns (new relative velocity, delta-v in m/s).</div></div>
+<div class='ref'><code class='sig'>snapshot(sim, names=PLANETS)</code><div class='refdoc'>The state correction_burn() needs, from any Simulation.</div></div>
+<div class='ref'><code class='sig'>fly(choice=1, progress=None)</code><div class='refdoc'>The test flight, in our N-body simulation (every planet pulling): A. follow Lambert's plan blindly: how close do we get to Mars? B. fly it like a real mission: correct the launch, then the correction burns of TCM_SCHEDULE_DAYS, then brake into orbit.</div></div>
+<div class='ref'><code class='sig'>launch_solution(state, t_left, progress=None)</code><div class='refdoc'>For the 3D view (run in the separate process): from the live Solar System at launch, plan the trip to Mars arriving t_left seconds from now. 1. Look ahead (Sun, planets, Moon) to see where Mars will be. 2. Lambert from Earth's centre to there: v_inf at both ends. 3. Start 1 million km out (start_state), aim with every planet's pull. Returns plain lists: start position, velocity, aim offset, C3.</div></div>
+<h3 class='refmod'>mission_view.py</h3>
+<p class='refsummary'>mission_view.py - fly a spacecraft to Mars in the live 3D view.</p>
+<div class='ref'><code class='sig'>class Mission</code><div class='refdoc'></div></div>
+<div class='ref'><code class='sig'>Mission.__init__(self, view, choice)</code></div>
+<div class='ref'><code class='sig'>Mission.status(self)</code><div class='refdoc'>The HUD badge text.</div></div>
+<div class='ref'><code class='sig'>Mission.report(self)</code><div class='refdoc'>The sidebar text: the mission log.</div></div>
+<div class='ref'><code class='sig'>Mission.start(self)</code><div class='refdoc'>Step 1: time travel to launch day (NASA's positions, a background thread).</div></div>
+<div class='ref'><code class='sig'>Mission.update(self)</code><div class='refdoc'>Every frame: the next step of the mission, if it's time.</div></div>
+<div class='ref'><code class='sig'>class FlybyReplay</code><div class='refdoc'>Replay a REAL gravity assist (gravity_assist.FLYBYS) in the 3D view: time-travel to weeks before it, put the spacecraft where NASA says it was, and let OUR physics fly it past the planet. Slow motion and small steps around closest approach; the badge shows the speed around the Sun jumping. Same interface as Mission (status, report, update).</div></div>
+<div class='ref'><code class='sig'>FlybyReplay.__init__(self, view, key)</code></div>
+<div class='ref'><code class='sig'>FlybyReplay.status(self)</code></div>
+<div class='ref'><code class='sig'>FlybyReplay.report(self)</code></div>
+<div class='ref'><code class='sig'>FlybyReplay.start(self)</code></div>
+<div class='ref'><code class='sig'>FlybyReplay.update(self)</code></div>
 <h3 class='refmod'>nasa_api.py</h3>
 <p class='refsummary'>nasa_api.py - one simple doorway to NASA/JPL data on moons, asteroids and comets.</p>
+<div class='ref'><code class='sig'>save_text_safely(path, text)</code><div class='refdoc'>Write a file so it is never left half-written.</div></div>
 <div class='ref'><code class='sig'>list_moons(planet, refresh=False)</code><div class='refdoc'>Every moon of `planet` that NASA tracks, as a list of dicts: [{"horizons_id": "501", "name": "Io", "planet": "Jupiter"}, ...]</div></div>
 <div class='ref'><code class='sig'>moon_physical_data(refresh=False)</code><div class='refdoc'>Measured GM, mean radius and density for every moon JPL has values for, keyed by Horizons ID: {"501": {"name": "Io", "planet": "Jupiter", "gm": 5959.9155, "radius_km": 1821.49, "density": 3.528}, ...} Values that haven't been measured are None.</div></div>
 <div class='ref'><code class='sig'>planet_gm_without_moons(refresh=False)</code><div class='refdoc'>GM of each planet's body ALONE (moons not included), km^3/s^2: {"Earth": 398600.436, "Mars": 42828.37362, "Jupiter": 126686531.9, ...}</div></div>
@@ -1746,6 +2015,7 @@ Private helpers (names starting with "_") are left out.</p>
 <p class='refsummary'>trails.py - orbit trails that show about the last TWO orbits of each body, or (optionally) the full history.</p>
 <div class='ref'><code class='sig'>class OrbitTrails</code><div class='refdoc'></div></div>
 <div class='ref'><code class='sig'>OrbitTrails.__init__(self, sim, spheres)</code></div>
+<div class='ref'><code class='sig'>OrbitTrails.add(self, name, color, period)</code><div class='refdoc'>A trail for a body added later (the Mission planner's spacecraft).</div></div>
 <div class='ref'><code class='sig'>OrbitTrails.update(self, sim_time)</code><div class='refdoc'>Call each frame after the simulation has moved.</div></div>
 <div class='ref'><code class='sig'>OrbitTrails.update_widths(self, camera_pos)</code><div class='refdoc'>Call every frame. Rescales each trail so it stays ~1.5 px wide (see the top).</div></div>
 <div class='ref'><code class='sig'>OrbitTrails.set_full_history(self, on, sim_time)</code><div class='refdoc'>Full history = keep everything (up to HISTORY_CAP). Off = last 2 orbits.</div></div>
@@ -1761,6 +2031,12 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>display_radius(body)</code></div>
 <div class='ref'><code class='sig'>class SolarSystemView</code><div class='refdoc'></div></div>
 <div class='ref'><code class='sig'>SolarSystemView.__init__(self, sim, start_date, days_per_second=10.0, rebuild=None)</code><div class='refdoc'>rebuild : optional function date -&gt; list of Body, building the SAME system for another date. Used by "Real events &gt; Show me" to time-travel (main.py passes build_system with its SETTINGS).</div></div>
+<div class='ref'><code class='sig'>SolarSystemView.load_bodies(self, bodies, t)</code><div class='refdoc'>TIME TRAVEL: put every body where `bodies` says (NASA's positions for another date) and set the clock to t. A spacecraft from an earlier mission isn't in NASA's list, so it is parked (hidden) until needed.</div></div>
+<div class='ref'><code class='sig'>SolarSystemView.place_craft(self, craft, label='Spacecraft')</code><div class='refdoc'>Add the spacecraft to the live simulation (or re-use the one from an earlier mission). label: the name shown next to it (e.g. "Juno" in a flyby replay).</div></div>
+<div class='ref'><code class='sig'>SolarSystemView.set_speed(self, days_per_second)</code></div>
+<div class='ref'><code class='sig'>SolarSystemView.follow(self, name)</code></div>
+<div class='ref'><code class='sig'>SolarSystemView.show_report(self, text)</code></div>
+<div class='ref'><code class='sig'>SolarSystemView.show_ga(self, text)</code></div>
 <div class='ref'><code class='sig'>SolarSystemView.run(self)</code><div class='refdoc'>Animate forever (close the browser tab / Ctrl+C to stop).</div></div>
 </section>
 
@@ -1784,17 +2060,17 @@ BODY_NAMES = ["Sun", "Mercury", "Venus", "Earth", "Moon", "Mars",
 MOONS = {
     "Jupiter": ["Io", "Europa", "Ganymede", "Callisto"],   # the 4 Galilean moons
     "Saturn": ["Titan", "Rhea", "Iapetus"],
-    # "Mars": ["Phobos", "Deimos"],  # WARNING: Phobos orbits in 7.7 h -&gt; tiny dt -&gt; slow
-    # "Uranus": "measured",
-    # "Neptune": ["Triton"],
+     "Mars": ["Phobos", "Deimos"],  # WARNING: Phobos orbits in 7.7 h -&gt; tiny dt -&gt; slow
+     "Uranus": "measured",
+     "Neptune": ["Triton"],
 }
 
 # Asteroid/comet searches in JPL's Small-Body Database (see nasa_api.py).
 SMALL_BODY_QUERIES = [
     {"kind": "asteroid", "limit": 10},                        # the 10 biggest asteroids
-    # {"kind": "asteroid", "sb_class": "TJN", "limit": 20},    # Jupiter trojans
-    # {"kind": "asteroid", "near_earth": True, "limit": 20},   # biggest near-Earth asteroids
-    # {"kind": "comet", "limit": 5},                           # 5 biggest comets
+     {"kind": "asteroid", "sb_class": "TJN", "limit": 20},    # Jupiter trojans
+     {"kind": "asteroid", "near_earth": True, "limit": 20},   # biggest near-Earth asteroids
+     {"kind": "comet", "limit": 5},                           # 5 biggest comets
 ]
 
 # Hand-picked extras as (Horizons designation, display name).
@@ -1812,13 +2088,29 @@ SWARMS = [
 # SWARMS = []   # no belt
 
 DT_HOURS = 1.0              # largest time step allowed. Made smaller automatically for fast moons
-DAYS_PER_SECOND = 10.0      # starting animation speed (adjustable with the slider)
+DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
 # ===========================================================================</pre>
 
 <h1 id="appC" style="margin-top:12mm">Appendix C: Document history</h1>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-11-29</td><td>Start-up crash fixed: the NASA cache could be left empty by an interrupted save, and the next start
+  failed with <code>JSONDecodeError</code>. New <code>nasa_api.save_text_safely()</code> (write a temporary file, then swap it in),
+  saves that merge with what is already on disk, and recovery from a damaged cache file in <code>data_sources.py</code>.
+  <code>DAYS_PER_SECOND</code> in <code>main.py</code> set back to 1 day per second (as Section 29 describes).
+  Sections 20 (caching) and 32 updated.</td></tr>
+  <tr><td>2026-11-29</td><td>Gravity assists: new <code>gravity_assist.py</code> (slingshot theory; Juno's 2013 Earth flyby and New Horizons'
+  2007 Jupiter flyby checked against NASA's trajectories) and <code>FlybyReplay</code> in <code>mission_view.py</code>; new
+  <code>data_sources.fetch_state_table()</code>. Start-up now follows Earth at 1 day per second. HUD badges wrap instead of being cut off.
+  New Section 42; Sections 26, 29, 41 and contents updated.</td></tr>
+  <tr><td>2026-11-29</td><td>The spacecraft is drawn as a satellite (gold body, solar panels, dish antenna that points at Earth) instead of a
+  sphere. Fixed giant belt/trojan dots after a fast camera fly-in: swarms take turns for the update budget, wrongly sized dots are
+  prioritised, and a swarm is hidden while many dots are oversized. Sections 28 and 41 updated.</td></tr>
+  <tr><td>2026-11-29</td><td>Mission planner: new <code>mission_planner.py</code> (Hohmann, Lambert solver checked against Curtis Example 5.2,
+  porkchop plot of the 2026 window compared with NASA/TM-2010-216764, N-body test flight with correction burns and capture) and
+  <code>mission_view.py</code> (live launch in the 3D view). Jobs can now run a follow-up step when they finish; the clock can be held; the
+  sidebar's plots open full-size on click. New Part XII (Sections 40–41); Section 26 and contents updated.</td></tr>
   <tr><td>2026-11-29</td><td>Physics lab: Einstein's correction (<code>physics.relativity_correction</code>, <code>Simulation.relativity</code>),
   RK4 and Yoshida integrators, new <code>physics_lab.py</code> (Mercury's perihelion, integrator race, butterfly test). Real-events predictions
   can use relativity (Apophis now within 2 km); predictions and lab experiments run in a separate process instead of a thread. New Part XI

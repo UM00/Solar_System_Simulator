@@ -58,10 +58,14 @@ from pathlib import Path
 
 import numpy as np
 from vpython import (
+    box,
     button,
     canvas,
     checkbox,
     color,
+    compound,
+    cone,
+    cylinder,
     label,
     local_light,
     mag,
@@ -77,6 +81,7 @@ from vpython import (
 import ui_theme
 from integrator import INTEGRATOR_LABELS, INTEGRATORS
 from camera import FlyCamera
+from body import Body
 from data_sources import AU, DAY
 from experiments import PRESETS, ExperimentLab
 from rings import SaturnRings, orient
@@ -97,6 +102,17 @@ MOON_GAMMA = 0.25
 SLIDER_LENGTH = 290          # pixels, to fit the sidebar
 POSITION_TOLERANCE = 0.0005  # skip moves smaller than this x distance to camera (~1/3 pixel)
 LAZY_AFTER_FRAMES = 10       # build the star background and belt dots after this many frames
+CRAFT_NAME = "Spacecraft"    # the body added by the Mission planner (mission_view.py)
+CRAFT_SIZE = 0.015           # the satellite body's width in screen units (it's drawn, not to scale)
+DISH_TURN_DEGREES = 3.0      # re-point the dish at Earth only after Earth's direction moved this much
+# The Mission planner's trips (indices into mission_planner.NASA_2026, from NASA's handbook).
+# Written out here so the sidebar can show them without loading the planner.
+MISSION_CHOICES = [("Type II: 31 Oct 2026 -> 19 Aug 2027 (least energy)", 1),
+                   ("Type I: 14 Nov 2026 -> 9 Aug 2027 (faster)", 0),
+                   ("Type II: 6 Nov 2026 -> 8 Sep 2027 (gentlest arrival)", 2)]
+# Real gravity assists (keys of gravity_assist.FLYBYS), also written out to keep the planner unloaded.
+FLYBY_CHOICES = [("Juno at Earth, 9 Oct 2013", "juno"),
+                 ("New Horizons at Jupiter, 28 Feb 2007", "new-horizons")]
 
 
 def to_scene(p):
@@ -155,6 +171,9 @@ class SolarSystemView:
         for _, body in self.drawn:
             self._create_sphere(body)
         self.bodies_by_name = {b.name: b for _, b in self.drawn}
+        # Planets (not the Sun, moons or asteroids): used to draw the spacecraft
+        self._planet_names = [b.name for _, b in self.drawn
+                              if not b.parent and 1e6 < b.radius < 1e8 and not b.is_test_particle]
 
         self.rings = None
         if "Saturn" in self.spheres:
@@ -171,6 +190,9 @@ class SolarSystemView:
         self.watching = None         # (event, its time) being watched, for the HUD readout
         self._normal_dt = sim.dt
         self._fine_until = None      # sim time after which normal time steps come back
+        self.hold = False            # True while mission control computes a burn: time stands still
+        self.mission = None          # the live Mars mission (mission_view.Mission), if any
+        self.mission_choice = MISSION_CHOICES[0][1]
         self._hidden = set()             # bodies hidden because they were destroyed
         self._last_status = None
         # LAZY LOADING: the 1,500-star background is built a few frames AFTER
@@ -184,9 +206,67 @@ class SolarSystemView:
         self._fit_camera()
         self._build_controls()
         ui_theme.install(self.scene)   # last: restyles the page into HUD + sidebar
+        self.follow("Earth")           # start by following Earth (the user's choice of default view)
 
     # --------------------------------------------------------------- setup
+    def _make_satellite(self, body):
+        """
+        The spacecraft is drawn as a SATELLITE, not a ball, so nobody takes it
+        for a moon or an asteroid. Five simple shapes glued into one object
+        (a VPython compound, which moves as one thing and costs one message):
+            gold box        : the body (real craft are wrapped in gold foil
+                              to keep their temperature steady)
+            two blue panels : solar panels, sticking out along its "axis"
+            white dish      : the high-gain antenna, along its "up"
+        Built around the origin, then moved into place.
+        """
+        u = CRAFT_SIZE
+        parts = [
+            box(pos=vector(0, 0, 0), size=vector(u, u, u), color=vector(0.95, 0.75, 0.25)),
+            box(pos=vector(1.9 * u, 0, 0), size=vector(2.6 * u, 0.05 * u, 0.9 * u), color=vector(0.15, 0.3, 0.85)),
+            box(pos=vector(-1.9 * u, 0, 0), size=vector(2.6 * u, 0.05 * u, 0.9 * u), color=vector(0.15, 0.3, 0.85)),
+            cylinder(pos=vector(0, 0.5 * u, 0), axis=vector(0, 0.35 * u, 0), radius=0.06 * u, color=color.gray(0.7)),
+            cylinder(pos=vector(0, 0.85 * u, 0), axis=vector(0, 0.06 * u, 0), radius=0.7 * u, color=color.white),
+            cone(pos=vector(0, 0.91 * u, 0), axis=vector(0, 0.3 * u, 0), radius=0.1 * u, color=color.gray(0.8)),
+        ]
+        sat = compound(parts, pos=to_scene(body.position))
+        # The camera asks every object for a radius (how far to stay when
+        # following it, how close the nearest object is). A compound has a
+        # size, not a radius, so give it one: about half its width.
+        sat.radius = 3.2 * u
+        sat.dish_dir = vector(0, 1, 0)     # where the dish points now (screen frame)
+        return sat
+
+    def _aim_dish(self, sat):
+        """
+        Turn the satellite so its dish points at Earth, as real deep-space
+        craft do to talk to NASA's Deep Space Network. Only re-sent when
+        Earth's direction has changed by DISH_TURN_DEGREES (fewer messages).
+        """
+        if "Earth" not in self.spheres:
+            return
+        to_earth = self.spheres["Earth"].pos - sat.pos
+        if mag(to_earth) == 0:
+            return
+        to_earth = to_earth.norm()
+        if math.degrees(math.acos(max(-1.0, min(1.0, to_earth.dot(sat.dish_dir))))) < DISH_TURN_DEGREES:
+            return
+        # Panels across, dish toward Earth: pick a panel direction at right angles to the dish.
+        across = to_earth.cross(vector(0, 1, 0))
+        if mag(across) < 1e-6:
+            across = vector(1, 0, 0)
+        sat.axis = across.norm() * mag(sat.axis)     # a compound's axis length is its size: keep it
+        sat.up = to_earth
+        sat.dish_dir = to_earth
+
     def _create_sphere(self, body):
+        if body.name == CRAFT_NAME:
+            s = self._make_satellite(body)
+            self.spheres[body.name] = s
+            self.spin_axes[body.name] = vector(0, 1, 0)
+            self.labels[body.name] = label(pos=s.pos, text=body.name, xoffset=12, yoffset=12, height=11,
+                                           color=color.white, box=False, opacity=0, line=False)
+            return
         is_star = body.radius > 1e8
         textured = body.texture is not None
         extra = {"texture": getattr(textures, body.texture)} if textured else {}
@@ -291,6 +371,7 @@ class SolarSystemView:
         self._build_experiment_controls()
         self._build_event_controls()
         self._build_physics_lab_controls()
+        self._build_mission_controls()
 
         h("Flying")
         sc.append_to_caption(
@@ -416,7 +497,7 @@ class SolarSystemView:
         # physics_lab.py is only ever loaded by the separate process (lazy).
         self._start_process_job(self.LAB_LABELS[name], "physics_lab", name, {}, out)
 
-    def _start_process_job(self, label, module, function, kwargs, out):
+    def _start_process_job(self, label, module, function, kwargs, out, on_done=None):
         """
         Run module.function(**kwargs) in a SEPARATE PYTHON PROCESS.
 
@@ -453,7 +534,7 @@ class SolarSystemView:
             if result is None:
                 raise RuntimeError(log[-1] if log else f"exit code {proc.returncode}")
             return result
-        self._start_job(label, work, out)
+        self._start_job(label, work, out, on_done)
 
     def _toggle_relativity(self, cb):
         # Experiments (the orange tab) always use plain Newton.
@@ -462,11 +543,86 @@ class SolarSystemView:
     def _choose_integrator(self, m):
         self.sim.integrator = INTEGRATORS[self.integrator_keys[m.index]]
 
+    # ------------------------------------------------------- mission planner
+    def _build_mission_controls(self):
+        """
+        The "Mission planner" section: plan a trip to Mars and fly it
+        (mission_planner.py, mission_view.py). Folded like the others; nothing
+        is loaded or computed until a button is clicked.
+        """
+        sc = self.scene
+        sc.append_to_caption("<div class='ss-h ss-mis-h'>&#128640; Mission planner</div>"
+                             "<span id='ss-mis-start'></span>")
+        sc.append_to_caption("<span class='ss-note'>Plan a trip to Mars in the 2026 launch window, compare with "
+                             "NASA's mission design handbook, then fly it.</span>\n<b>1. Plan</b>\n")
+        button(text="Hohmann: the textbook trip",
+               bind=lambda _b: self._start_process_job("Computing...", "mission_planner", "hohmann_report", {},
+                                                       self.mis_plan_out))
+        button(text="Porkchop plot",
+               bind=lambda _b: self._start_process_job("Solving 60,000 Lambert problems...", "mission_planner",
+                                                       "porkchop", {}, self.mis_plan_out))
+        sc.append_to_caption("\n")
+        self.mis_plan_out = wtext(text="")
+        sc.append_to_caption("\n<b>2. Fly</b>\nTrip ")
+        menu(choices=[c[0] for c in MISSION_CHOICES], bind=self._choose_mission)
+        sc.append_to_caption("\n")
+        button(text="Test flight (behind the scenes)",
+               bind=lambda _b: self._start_process_job("Flying it twice, with and without corrections...",
+                                                       "mission_planner", "fly", {"choice": self.mission_choice},
+                                                       self.mis_out))
+        button(text="Launch in 3D", bind=self._launch_mission)
+        sc.append_to_caption("\n")
+        self.mis_out = wtext(text="")
+        sc.append_to_caption("\n<b>3. Gravity assists</b>\n")
+        button(text="How a slingshot works",
+               bind=lambda _b: self._start_process_job("Computing...", "gravity_assist", "slingshot_report", {},
+                                                       self.ga_out))
+        sc.append_to_caption("\nReal flyby ")
+        self.flyby_key = FLYBY_CHOICES[0][1]
+        menu(choices=[c[0] for c in FLYBY_CHOICES], bind=self._choose_flyby)
+        sc.append_to_caption("\n")
+        button(text="Check against NASA",
+               bind=lambda _b: self._start_process_job("Flying it with and without the planet's pull...",
+                                                       "gravity_assist", "check_flyby", {"key": self.flyby_key},
+                                                       self.ga_out))
+        button(text="Replay in 3D", bind=self._replay_flyby)
+        sc.append_to_caption("\n")
+        self.ga_out = wtext(text="")
+        sc.append_to_caption("<span id='ss-mis-end'></span>")
+
+    def _choose_flyby(self, m):
+        self.flyby_key = FLYBY_CHOICES[m.index][1]
+
+    def _replay_flyby(self, _b):
+        if self.rebuild is None:
+            self.ga_out.text = "<span class='ss-note'>Replay in 3D needs main.py's rebuild function.</span>"
+            return
+        if self._job and not self._job["done"]:
+            self.ga_out.text = "<span class='ss-note'>Another calculation is still running; try again when it's done.</span>"
+            return
+        import mission_view                       # lazy: loaded on first use only
+        self.mission = mission_view.FlybyReplay(self, self.flyby_key)
+        self.mission.start()
+
+    def _choose_mission(self, m):
+        self.mission_choice = MISSION_CHOICES[m.index][1]
+
+    def _launch_mission(self, _b):
+        if self.rebuild is None:
+            self.mis_out.text = "<span class='ss-note'>Launch in 3D needs main.py's rebuild function.</span>"
+            return
+        if self._job and not self._job["done"]:
+            self.mis_out.text = "<span class='ss-note'>Another calculation is still running; try again when it's done.</span>"
+            return
+        import mission_view                       # lazy: loaded on the first launch only
+        self.mission = mission_view.Mission(self, self.mission_choice)
+        self.mission.start()
+
     # ------------------------------------------------------- real events
     def _choose_event(self, m):
         self.evt_index = m.index
 
-    def _start_job(self, label, work, out=None):
+    def _start_job(self, label, work, out=None, on_done=None):
         """
         Run `work(job)` on a BACKGROUND THREAD so the 3D view keeps moving
         while a prediction runs (up to ~20 s). The thread only writes plain
@@ -474,13 +630,15 @@ class SolarSystemView:
         messages to the browser must only be sent from the main loop.
         out: the wtext that shows progress and the result (default: the Real
         events section's).
+        on_done: optional function(result) run on the MAIN thread when the
+        job has finished; what it returns is shown in `out`.
         """
         out = out or self.evt_status
         if self._job and not self._job["done"]:
             out.text = "<span class='ss-note'>Another calculation is still running; try again when it's done.</span>"
             return   # one at a time (they share NASA's download cache and the CPU)
         job = {"label": label, "progress": 0.0, "result": None, "error": None, "done": False,
-               "out": out, "shown": None}
+               "out": out, "shown": None, "on_done": on_done}
 
         def runner():
             try:
@@ -525,30 +683,93 @@ class SolarSystemView:
         3. Fast-forward to 3 hours before the event and play in slow motion.
         """
         import events
-        if self.lab.active:
-            self._reset_experiment(None)     # a time jump ends any experiment
-        self.sim.load_state(bodies, t_load)
+        self.mission = None                  # a time jump ends a mission
+        self.load_bodies(bodies, t_load)
         self.sim.set_dt(events.FINE_STEP)
         self.sim.step(max(0, int((t_play - self.sim.time) // self.sim.dt)))
         t_event = events.seconds_between(self.start_date, event["time"])
         self._fine_until = t_event + events.WATCH_LEAD
         self.watching = (event, t_event)
+        self.set_speed(events.WATCH_DAYS_PER_SECOND)
+        self.follow("Earth")
+        self._redraw(0, force=True)
+
+    # ------------------------------------------------ shared helpers (events, missions)
+    def load_bodies(self, bodies, t):
+        """
+        TIME TRAVEL: put every body where `bodies` says (NASA's positions for
+        another date) and set the clock to t. A spacecraft from an earlier
+        mission isn't in NASA's list, so it is parked (hidden) until needed.
+        """
+        if self.lab.active:
+            self._reset_experiment(None)     # a time jump ends any experiment
+        if CRAFT_NAME in self.sim.names and all(b.name != CRAFT_NAME for b in bodies):
+            parked = Body(name=CRAFT_NAME, mass=0.0, position=bodies[0].position + 1e13,
+                          velocity=bodies[0].velocity.copy(), is_test_particle=True)
+            bodies = list(bodies) + [parked]
+            self.sim.load_state(bodies, t)
+            self.sim.alive[self.sim.index(CRAFT_NAME)] = False
+        else:
+            self.sim.load_state(bodies, t)
+        self.sim.set_dt(self._normal_dt)
+        self._fine_until = None
+        self.watching = None
         self.time_debt = 0.0
-        self.days_per_second = events.WATCH_DAYS_PER_SECOND
-        self.speed_slider.value = math.log10(self.days_per_second)
-        self._update_speed_text()
-        if self.paused:
-            self._toggle_pause(self.pause_button)
-        if "Earth" in self.spheres:
-            self.follow_menu.index = 1 + list(self.spheres).index("Earth")
-            self.camera.follow(self.spheres["Earth"])
-            self.following = "Earth"
         self.trails.clear()
         self._redraw(0, force=True)
+
+    def place_craft(self, craft, label="Spacecraft"):
+        """Add the spacecraft to the live simulation (or re-use the one from an earlier mission).
+        label: the name shown next to it (e.g. "Juno" in a flyby replay)."""
+        sim = self.sim
+        if CRAFT_NAME in sim.names:
+            i = sim.index(CRAFT_NAME)
+            sim.positions[i], sim.velocities[i] = craft.position, craft.velocity
+            sim.alive[i] = True
+        else:
+            sim.add_body(craft)                    # repacks the arrays (simulation.py)
+            self.lab = ExperimentLab(sim)          # its arrays must match the new body count
+            body = sim.bodies[-1]
+            self._create_sphere(body)
+            self.drawn.append((len(sim.bodies) - 1, body))
+            self.bodies_by_name[body.name] = body
+            self.trails.add(body.name, body.color, 400 * DAY)
+            self.follow_menu.choices = ["(free flight)"] + list(self.spheres)
+        self._hidden.discard(CRAFT_NAME)
+        if self.labels[CRAFT_NAME].text != label:
+            self.labels[CRAFT_NAME].text = label
+        self._redraw(0, force=True)
+
+    def set_speed(self, days_per_second):
+        self.days_per_second = days_per_second
+        self.speed_slider.value = math.log10(days_per_second)
+        self._update_speed_text()
+        self.time_debt = 0.0
+        if self.paused:
+            self._toggle_pause(self.pause_button)
+
+    def follow(self, name):
+        if name in self.spheres:
+            self.follow_menu.index = 1 + list(self.spheres).index(name)
+            self.camera.follow(self.spheres[name])
+            self.following = name
+
+    def show_report(self, text):
+        self.mis_out.text = text
+
+    def show_ga(self, text):
+        self.ga_out.text = text
 
     def _update_events(self):
         """Each frame: show a job's progress/result, apply a time travel, end a watch."""
         job = self._job
+        if job and job["done"] and not job["error"] and job["on_done"]:
+            callback, job["on_done"] = job["on_done"], None
+            job["result"] = callback(job["result"])     # may start the next job (a mission's next step)
+            if self._job is not job:
+                job = None
+        if job and job["error"]:
+            self.hold = False                           # never leave the clock stopped after a failure
         if job:
             if job["error"]:
                 status = f"<span class='ss-note'>&#9888; {job['error']}</span>"
@@ -674,6 +895,31 @@ class SolarSystemView:
             self.stars.visible = cb.checked
 
     # ------------------------------------------------------------ drawing
+    def _craft_scene_position(self, i):
+        """
+        Where to DRAW the spacecraft. Planets are drawn ~150x too big, so a
+        craft 25,000 km from Mars would be drawn INSIDE the Mars sphere. Near
+        each planet the craft is pushed out the same way moons are (see
+        _scene_position below), but only by the EXTRA amount that mapping
+        adds over the true distance. Far from all planets the extra is zero,
+        so the craft smoothly returns to its true, to-scale position.
+        """
+        pos = self.sim.positions[i]
+        drawn = to_scene(pos)
+        for name in self._planet_names:
+            j = self.sim.index(name)
+            rel = pos - self.sim.positions[j]
+            d = np.linalg.norm(rel)
+            planet = self.bodies_by_name[name]
+            if d == 0:
+                continue
+            q = d / planet.radius
+            q_drawn = q if q <= MOON_ZONE else MOON_ZONE * (q / MOON_ZONE) ** MOON_GAMMA
+            extra = q_drawn * self.spheres[name].radius - d * DISTANCE_SCALE
+            if extra > 0:
+                drawn += to_scene(rel).norm() * extra
+        return drawn
+
     def _scene_position(self, i, body, positions_by_name):
         """
         Where to DRAW a body. Moons need special care.
@@ -693,6 +939,8 @@ class SolarSystemView:
         Examples: our Moon (60 Earth radii) -> 6.4; Io (6 Jupiter radii) -> 3.6;
         Titan (21 Saturn radii) -> 4.9.
         """
+        if body.name == CRAFT_NAME:
+            return self._craft_scene_position(i)
         pos = self.sim.positions[i]
         parent_alive = body.parent in positions_by_name and self.sim.alive[self.sim.index(body.parent)]
         if body.parent and parent_alive:      # (in an experiment the planet may have been destroyed)
@@ -752,6 +1000,8 @@ class SolarSystemView:
                 s.rotate(angle=angle, axis=self.spin_axes[body.name], origin=s.pos)
         if self.rings:
             self.rings.update()
+        if CRAFT_NAME in self.spheres and CRAFT_NAME not in self._hidden:
+            self._aim_dish(self.spheres[CRAFT_NAME])
 
     def _update_hud(self):
         now = self.start + timedelta(seconds=self.sim.time)
@@ -777,6 +1027,8 @@ class SolarSystemView:
             line = events.live_readout(event, self.sim.names, self.sim.positions, self.sim.velocities,
                                        t_event - self.sim.time)
             text += f"<div class='ss-evt-badge'>&#128301; {event['title']}<br>{line}</div>"
+        if self.mission:
+            text += f"<div class='ss-mis-badge'>{self.mission.status()}</div>"
             events = "".join(f"<br>&bull; {e}" for e in self.lab.events[-5:])
             status = f"<span class='ss-note'><b>Active:</b> {self.lab.describe()}{events}</span>"
         if text != self.hud.text:
@@ -807,7 +1059,7 @@ class SolarSystemView:
             now = time.perf_counter()
             real_dt = min(now - last, 0.25)   # cap: after a hiccup, don't leap ahead
             last = now
-            if not self.paused:
+            if not self.paused and not self.hold:   # hold: mission control is computing a burn
                 # How much simulated time this frame should cover...
                 self.time_debt += self.days_per_second * DAY * real_dt
                 # ...in whole physics steps. Any leftover carries to the next
@@ -838,4 +1090,6 @@ class SolarSystemView:
             if "Sun" in self.spheres:
                 self.swarms.update_size(self.camera.pos, self.spheres["Sun"].pos)
             self._update_events()
+            if self.mission:
+                self.mission.update()
             self._update_hud()

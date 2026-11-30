@@ -89,8 +89,37 @@ def _fetch_text(url, params=None, refresh=False):
         text = response.read().decode("utf-8")
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    save_text_safely(path, text)
     return text
+
+
+def save_text_safely(path, text):
+    """
+    Write a file so it is never left half-written.
+
+    A plain write_text() first EMPTIES the file and then fills it. If the
+    program stops in between (Ctrl+C, the window closed, two processes saving
+    at once), the file stays empty or cut short, and the next run crashes
+    trying to read it. Instead we write a temporary file next to it and then
+    swap it in with os.replace(), which happens in one step: anyone reading
+    sees either the old complete file or the new complete one.
+    """
+    import os
+    import time
+
+    path = Path(path)
+    temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")   # one per process
+    temp.write_text(text, encoding="utf-8")
+    for attempt in range(20):
+        try:
+            os.replace(temp, path)
+            return
+        except PermissionError:
+            # Windows refuses the swap while another process has the file
+            # open for a moment. Wait a little and try again.
+            time.sleep(0.05)
+    temp.unlink(missing_ok=True)
+    raise PermissionError(f"Could not save {path} (is another program holding it open?)")
 
 
 def _fetch_json(url, params=None, refresh=False):

@@ -41,17 +41,17 @@ BODY_NAMES = ["Sun", "Mercury", "Venus", "Earth", "Moon", "Mars",
 MOONS = {
     "Jupiter": ["Io", "Europa", "Ganymede", "Callisto"],   # the 4 Galilean moons
     "Saturn": ["Titan", "Rhea", "Iapetus"],
-    # "Mars": ["Phobos", "Deimos"],  # WARNING: Phobos orbits in 7.7 h -> tiny dt -> slow
-    # "Uranus": "measured",
-    # "Neptune": ["Triton"],
+     "Mars": ["Phobos", "Deimos"],  # WARNING: Phobos orbits in 7.7 h -> tiny dt -> slow
+     "Uranus": "measured",
+     "Neptune": ["Triton"],
 }
 
 # Asteroid/comet searches in JPL's Small-Body Database (see nasa_api.py).
 SMALL_BODY_QUERIES = [
     {"kind": "asteroid", "limit": 10},                        # the 10 biggest asteroids
-    # {"kind": "asteroid", "sb_class": "TJN", "limit": 20},    # Jupiter trojans
-    # {"kind": "asteroid", "near_earth": True, "limit": 20},   # biggest near-Earth asteroids
-    # {"kind": "comet", "limit": 5},                           # 5 biggest comets
+     {"kind": "asteroid", "sb_class": "TJN", "limit": 20},    # Jupiter trojans
+     {"kind": "asteroid", "near_earth": True, "limit": 20},   # biggest near-Earth asteroids
+     {"kind": "comet", "limit": 5},                           # 5 biggest comets
 ]
 
 # Hand-picked extras as (Horizons designation, display name).
@@ -69,7 +69,7 @@ SWARMS = [
 # SWARMS = []   # no belt
 
 DT_HOURS = 1.0              # largest time step allowed. Made smaller automatically for fast moons
-DAYS_PER_SECOND = 10.0      # starting animation speed (adjustable with the slider)
+DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
 # ===========================================================================
 
 

@@ -9,7 +9,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**19 Python files · 4,873 lines**, most of them comments explaining the physics for beginners.
+**22 Python files · 6,401 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -87,6 +87,8 @@ flowchart LR
         experiments["experiments.py"]
         events["events.py"]
         physics_lab["physics_lab.py"]
+        mission_planner["mission_planner.py"]
+        gravity_assist["gravity_assist.py"]
     end
     subgraph layer_3D_view["3D view"]
         visualize["visualize.py"]
@@ -96,6 +98,7 @@ flowchart LR
         swarm_view["swarm_view.py"]
         rings["rings.py"]
         ui_theme["ui_theme.py"]
+        mission_view["mission_view.py"]
     end
     check_accuracy --> data_sources
     check_accuracy --> integrator
@@ -109,9 +112,21 @@ flowchart LR
     events --> simulation
     experiments --> physics
     experiments --> simulation
+    gravity_assist --> body
+    gravity_assist --> data_sources
+    gravity_assist --> physics
+    gravity_assist --> simulation
     main --> data_sources
     main --> simulation
     main --> visualize
+    mission_planner --> body
+    mission_planner --> data_sources
+    mission_planner --> physics
+    mission_planner --> simulation
+    mission_view --> body
+    mission_view --> data_sources
+    mission_view --> gravity_assist
+    mission_view --> mission_planner
     nasa_api -.-> NASA
     physics_lab --> data_sources
     physics_lab --> integrator
@@ -122,11 +137,13 @@ flowchart LR
     simulation --> physics
     trails --> data_sources
     trails --> physics
+    visualize --> body
     visualize --> camera
     visualize --> data_sources
     visualize --> events
     visualize --> experiments
     visualize --> integrator
+    visualize --> mission_view
     visualize --> rings
     visualize --> starfield
     visualize --> swarm_view
@@ -184,17 +201,17 @@ BODY_NAMES = ["Sun", "Mercury", "Venus", "Earth", "Moon", "Mars",
 MOONS = {
     "Jupiter": ["Io", "Europa", "Ganymede", "Callisto"],   # the 4 Galilean moons
     "Saturn": ["Titan", "Rhea", "Iapetus"],
-    # "Mars": ["Phobos", "Deimos"],  # WARNING: Phobos orbits in 7.7 h -> tiny dt -> slow
-    # "Uranus": "measured",
-    # "Neptune": ["Triton"],
+     "Mars": ["Phobos", "Deimos"],  # WARNING: Phobos orbits in 7.7 h -> tiny dt -> slow
+     "Uranus": "measured",
+     "Neptune": ["Triton"],
 }
 
 # Asteroid/comet searches in JPL's Small-Body Database (see nasa_api.py).
 SMALL_BODY_QUERIES = [
     {"kind": "asteroid", "limit": 10},                        # the 10 biggest asteroids
-    # {"kind": "asteroid", "sb_class": "TJN", "limit": 20},    # Jupiter trojans
-    # {"kind": "asteroid", "near_earth": True, "limit": 20},   # biggest near-Earth asteroids
-    # {"kind": "comet", "limit": 5},                           # 5 biggest comets
+     {"kind": "asteroid", "sb_class": "TJN", "limit": 20},    # Jupiter trojans
+     {"kind": "asteroid", "near_earth": True, "limit": 20},   # biggest near-Earth asteroids
+     {"kind": "comet", "limit": 5},                           # 5 biggest comets
 ]
 
 # Hand-picked extras as (Horizons designation, display name).
@@ -212,7 +229,7 @@ SWARMS = [
 # SWARMS = []   # no belt
 
 DT_HOURS = 1.0              # largest time step allowed. Made smaller automatically for fast moons
-DAYS_PER_SECOND = 10.0      # starting animation speed (adjustable with the slider)
+DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
 # ===========================================================================
 ```
 <!-- /AUTO:SETTINGS -->
@@ -225,22 +242,25 @@ DAYS_PER_SECOND = 10.0      # starting animation speed (adjustable with the slid
 | [`body.py`](body.py) | the one data type every object in the simulator shares. | 78 |
 | [`camera.py`](camera.py) | a free-flying "spaceship" camera with inertia. | 321 |
 | [`check_accuracy.py`](check_accuracy.py) | is the simulator right? Measure it, don't eyeball it. | 119 |
-| [`data_sources.py`](data_sources.py) | real data from NASA, turned into Body objects. | 586 |
+| [`data_sources.py`](data_sources.py) | real data from NASA, turned into Body objects. | 623 |
 | [`events.py`](events.py) | predict REAL astronomical events with our simulation and check | 356 |
 | [`experiments.py`](experiments.py) | the "what if?" laboratory. | 300 |
+| [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
 | [`main.py`](main.py) | start the 3D Solar System. | 103 |
-| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 408 |
+| [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
+| [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
+| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 437 |
 | [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a | 122 |
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 114 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
-| [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 176 |
-| [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 140 |
-| [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 246 |
-| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 841 |
+| [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 200 |
+| [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
+| [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
+| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1095 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself
