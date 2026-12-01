@@ -9,7 +9,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**22 Python files · 6,401 lines**, most of them comments explaining the physics for beginners.
+**23 Python files · 6,844 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -95,6 +95,7 @@ flowchart LR
         camera["camera.py"]
         trails["trails.py"]
         starfield["starfield.py"]
+        realsky["realsky.py"]
         swarm_view["swarm_view.py"]
         rings["rings.py"]
         ui_theme["ui_theme.py"]
@@ -132,6 +133,8 @@ flowchart LR
     physics_lab --> integrator
     physics_lab --> physics
     physics_lab --> simulation
+    realsky --> nasa_api
+    realsky -.-> NASA
     simulation --> body
     simulation --> integrator
     simulation --> physics
@@ -144,6 +147,7 @@ flowchart LR
     visualize --> experiments
     visualize --> integrator
     visualize --> mission_view
+    visualize --> realsky
     visualize --> rings
     visualize --> starfield
     visualize --> swarm_view
@@ -250,17 +254,18 @@ DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slid
 | [`main.py`](main.py) | start the 3D Solar System. | 103 |
 | [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
 | [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
-| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 437 |
+| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 444 |
 | [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a | 122 |
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
+| [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 376 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 114 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
 | [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 200 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
-| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1095 |
+| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1155 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself
