@@ -5,3 +5,5 @@
 __pycache__/
 docs/build/guide_tmp.pdf
 /CLAUDE.md
+# Real sky (realsky.py): downloaded and converted on first use
+data/sky/

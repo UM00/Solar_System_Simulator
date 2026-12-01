@@ -102,6 +102,7 @@ MOON_GAMMA = 0.25
 SLIDER_LENGTH = 290          # pixels, to fit the sidebar
 POSITION_TOLERANCE = 0.0005  # skip moves smaller than this x distance to camera (~1/3 pixel)
 LAZY_AFTER_FRAMES = 10       # build the star background and belt dots after this many frames
+REAL_SKY_GLOW = 0.8          # starting brightness of the Milky Way picture (realsky.py), slider 0..1.5
 CRAFT_NAME = "Spacecraft"    # the body added by the Mission planner (mission_view.py)
 CRAFT_SIZE = 0.015           # the satellite body's width in screen units (it's drawn, not to scale)
 DISH_TURN_DEGREES = 3.0      # re-point the dish at Earth only after Earth's direction moved this much
@@ -122,7 +123,12 @@ def to_scene(p):
 
 def to_scene_array(p):
     """The same conversion for a whole (N, 3) array at once (used for swarms)."""
-    return np.column_stack([p[:, 0], p[:, 2], -p[:, 1]]) * DISTANCE_SCALE
+    return to_scene_axes(p) * DISTANCE_SCALE
+
+
+def to_scene_axes(p):
+    """Only swap the axes, no scaling: for DIRECTIONS such as the stars' (realsky.py)."""
+    return np.column_stack([p[:, 0], p[:, 2], -p[:, 1]])
 
 
 def display_radius(body):
@@ -200,6 +206,11 @@ class SolarSystemView:
         # sooner. Building it means 1,500 objects merged into one in the browser.
         self.stars = None
         self._stars_wanted = True
+        # The real sky (realsky.py) is only downloaded/built when its box is ticked.
+        self.real_sky = None
+        self._real_sky_wanted = False
+        self._real_sky_loading = False
+        self._glow = REAL_SKY_GLOW
         self._frame = 0
         self.trails = OrbitTrails(sim, self.spheres)
         self.camera = FlyCamera(self.scene)
@@ -366,6 +377,14 @@ class SolarSystemView:
             sc.append_to_caption("\n")
             checkbox(text=f"{name} ({self.swarms.count(name):,} asteroids)", checked=True,
                      bind=lambda cb, n=name: self.swarms.set_visible(n, cb.checked))
+        # The real sky: its own opt-in switch; nothing is loaded until it's ticked.
+        sc.append_to_caption("\n")
+        checkbox(text="&#127756; Real sky (NASA)", checked=False, bind=self._toggle_real_sky)
+        sc.append_to_caption("\n")
+        self.real_sky_out = wtext(text="<span class='ss-note'>The real Milky Way and ~9,100 naked-eye stars, each where it "
+                                       "really is. First time: a 36 MB download from NASA (cached).</span>")
+        sc.append_to_caption("\nMilky Way glow ")
+        slider(min=0, max=1.5, value=REAL_SKY_GLOW, length=SLIDER_LENGTH - 110, bind=self._set_glow)
         sc.append_to_caption("\n<span id='ss-fullscreen-slot'></span>")
 
         self._build_experiment_controls()
@@ -534,7 +553,7 @@ class SolarSystemView:
             if result is None:
                 raise RuntimeError(log[-1] if log else f"exit code {proc.returncode}")
             return result
-        self._start_job(label, work, out, on_done)
+        return self._start_job(label, work, out, on_done)
 
     def _toggle_relativity(self, cb):
         # Experiments (the orange tab) always use plain Newton.
@@ -632,11 +651,12 @@ class SolarSystemView:
         events section's).
         on_done: optional function(result) run on the MAIN thread when the
         job has finished; what it returns is shown in `out`.
+        Returns True if the job started, False if another one was still running.
         """
         out = out or self.evt_status
         if self._job and not self._job["done"]:
             out.text = "<span class='ss-note'>Another calculation is still running; try again when it's done.</span>"
-            return   # one at a time (they share NASA's download cache and the CPU)
+            return False   # one at a time (they share NASA's download cache and the CPU)
         job = {"label": label, "progress": 0.0, "result": None, "error": None, "done": False,
                "out": out, "shown": None, "on_done": on_done}
 
@@ -649,6 +669,7 @@ class SolarSystemView:
 
         self._job = job
         threading.Thread(target=runner, daemon=True).start()
+        return True
 
     def _predict_event(self, _b):
         import events
@@ -891,8 +912,45 @@ class SolarSystemView:
 
     def _toggle_stars(self, cb):
         self._stars_wanted = cb.checked
+        self._show_sky()
+
+    def _show_sky(self):
+        """
+        "Stars" switches the background on/off; "Real sky" chooses which one.
+        The simple dots (starfield.py) stay hidden while the real sky is shown.
+        """
+        real = self._stars_wanted and self._real_sky_wanted and self.real_sky is not None
+        if self.real_sky:
+            self.real_sky.visible = real
         if self.stars:
-            self.stars.visible = cb.checked
+            self.stars.visible = self._stars_wanted and not real
+
+    def _toggle_real_sky(self, cb):
+        self._real_sky_wanted = cb.checked
+        if self._real_sky_loading and self._job and self._job["done"]:
+            self._real_sky_loading = False        # the last attempt failed (e.g. offline): allow a retry
+        if cb.checked and self.real_sky is None and not self._real_sky_loading:
+            # Download/convert in a separate process (the view keeps running),
+            # then build it here on the main thread (VPython objects must be).
+            self._real_sky_loading = self._start_process_job(
+                "Preparing the real sky (the first time this downloads 36 MB from NASA)...",
+                "realsky", "prepare", {}, self.real_sky_out, on_done=self._real_sky_ready)
+        self._show_sky()
+
+    def _real_sky_ready(self, info):
+        import realsky
+        self._real_sky_loading = False
+        self.real_sky = realsky.RealSky(to_scene_axes)
+        self.real_sky.set_glow(self._glow)
+        self.real_sky.visible = False
+        self._show_sky()
+        return (f"<span class='ss-note'>&#10003; {self.real_sky.count:,} real stars and NASA's Milky Way. "
+                "Credit: NASA/Goddard SVS (Deep Star Maps 2020), ESA/Gaia/DPAC; Yale Bright Star Catalogue.</span>")
+
+    def _set_glow(self, s):
+        self._glow = s.value
+        if self.real_sky:
+            self.real_sky.set_glow(s.value)
 
     # ------------------------------------------------------------ drawing
     def _craft_scene_position(self, i):
@@ -1083,9 +1141,11 @@ class SolarSystemView:
             self._frame += 1
             if self.stars is None and self._frame >= LAZY_AFTER_FRAMES:   # lazy loading (see __init__)
                 self.stars = StarField()
-                self.stars.visible = self._stars_wanted
-            if self.stars:
+                self._show_sky()
+            if self.stars and self.stars.visible:
                 self.stars.follow(self.camera.pos, self.camera.look_distance)
+            if self.real_sky:
+                self.real_sky.follow(self.camera.pos, self.camera.look_distance)
             self.trails.update_widths(self.camera.pos)
             if "Sun" in self.spheres:
                 self.swarms.update_size(self.camera.pos, self.spheres["Sun"].pos)

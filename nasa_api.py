@@ -105,11 +105,18 @@ def save_text_safely(path, text):
     sees either the old complete file or the new complete one.
     """
     import os
-    import time
 
     path = Path(path)
     temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")   # one per process
     temp.write_text(text, encoding="utf-8")
+    replace_file(temp, path)
+
+
+def replace_file(temp, path):
+    """Swap a finished temporary file into place in one step (see save_text_safely)."""
+    import os
+    import time
+
     for attempt in range(20):
         try:
             os.replace(temp, path)
