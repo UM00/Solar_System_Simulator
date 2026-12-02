@@ -9,7 +9,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**23 Python files · 6,844 lines**, most of them comments explaining the physics for beginners.
+**23 Python files · 6,879 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -224,8 +224,8 @@ SMALL_BODIES = [("99942", "Apophis")]
 # Crowds of real asteroids, drawn as clouds of dots (see swarm_view.py).
 # Orbits come from NASA in one request each; "count" = how many of the
 # largest. Classes: IMB/MBA/OMB = inner/main/outer belt, TJN = Jupiter trojans.
-# More dots = each dot is refreshed less often (swarm_view.py moves 150 dots
-# per frame, so 1,800 dots are all refreshed 5 times a second).
+# More dots = each dot is refreshed less often (swarm_view.py moves 4,500 dots
+# a second, so 1,800 dots are all refreshed about 2.5 times a second).
 SWARMS = [
     {"label": "Main belt", "sb_class": "IMB,MBA,OMB", "count": 1500},
     {"label": "Jupiter trojans", "sb_class": "TJN", "count": 300},
@@ -258,14 +258,14 @@ DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slid
 | [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a | 122 |
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
-| [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 376 |
+| [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 384 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 114 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
-| [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 200 |
+| [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
-| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1155 |
+| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1169 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself

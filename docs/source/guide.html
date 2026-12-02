@@ -147,6 +147,8 @@
     <li class="sub"><a href="#s40">40. Planning a trip to Mars</a></li>
     <li class="sub"><a href="#s41">41. Flying it: corrections and capture</a></li>
     <li class="sub"><a href="#s42">42. Gravity assists: Juno and New Horizons</a></li>
+    <li class="tpart">Part XIII: The real sky</li>
+    <li class="sub"><a href="#s43">43. NASA's Milky Way and 9,096 real stars</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -750,7 +752,7 @@ identical however far it has turned. 56 more moved spheres and labels by fractio
   <tr><td><b>Skip invisible work</b></td><td>Only textured bodies (Earth) are spun on screen. A sphere, label, ring or star sphere is only moved when the
   move would be visible (more than ~1/3 pixel: 0.0005 × its distance from the camera). A still camera sends nothing.</td></tr>
   <tr><td><b>Send only what changed</b> ("dirty checking")</td><td>For the belt, NumPy compares every dot's position and size with what the browser is
-  showing and sends only those that visibly changed, most-changed first, at most 150 per frame.</td></tr>
+  showing and sends only those that visibly changed, most-changed first, at most 4,500 a second.</td></tr>
   <tr><td><b>Fewer temporary arrays</b></td><td>Gravity uses <code>einsum</code> on squared distances instead of norm → cube → sum: 2× faster, identical results
   (Section 25).</td></tr>
   <tr><td><b>Lazy loading</b></td><td>The ~0.8 s <code>astropy</code> library is only imported when NASA data really has to be downloaded (a date → Julian Day
@@ -765,6 +767,25 @@ identical however far it has turned. 56 more moved spheres and labels by fractio
   <tr><td>Python time per physics step / per redraw</td><td>4.0 ms / 197 ms</td><td><b>1.3 ms / 43 ms</b></td></tr>
   <tr><td>Python start-up with cached data</td><td>~1.0 s</td><td><b>0.6 s</b></td></tr>
 </table>
+<h3>Second round: waiting without working</h3>
+<p>Later, with many more bodies (81 bodies, 1,770 asteroid dots, Phobos forcing 4.6-minute steps), the running program was measured again
+at the default 1 day per second: the Python process kept <b>90% of one CPU core</b> busy all the time. The profiler (45 s) showed that the
+biggest cost was not our code at all but <b>waiting</b>: VPython's <code>rate(60)</code>, which holds each frame back to 1/60 s, sleeps in
+steps of 1/60 s and then <b>busy-waits</b> the rest, asking the clock "is it time yet?" in a tight loop: 60 million times in 45 s, about
+15 s of CPU. In our (non-notebook) mode <code>rate()</code> does nothing else, so <code>visualize.run()</code> now waits with a real
+<code>time.sleep</code> (accurate to about a millisecond on Windows since Python 3.11), and a sleeping program uses no CPU at all.</p>
+<p>One catch: the asteroid dots had a budget of 150 per <i>frame</i>. With frames no longer wasting time the loop runs faster, so that
+would have meant <i>more</i> messages, and VPython deep-copies every message (Section 17 above). The budget is now per <b>second</b>
+(4,500 dots a second, about what was sent before), so the cost no longer depends on the frame rate.</p>
+<table>
+  <tr><th>Same 40 s at 1 day/s, all bodies of Appendix B</th><th>Before</th><th>After</th></tr>
+  <tr><td>Python CPU use</td><td>90% of a core</td><td><b>27%</b></td></tr>
+  <tr><td>Python memory</td><td>109 MB</td><td><b>72 MB</b></td></tr>
+  <tr><td>Frames per second (measured under the profiler)</td><td>36</td><td><b>48</b></td></tr>
+  <tr><td>Time spent asleep (free for other programs), of 45 s</td><td>6 s</td><td><b>25 s</b></td></tr>
+</table>
+<p>What's left is real work: the physics (~7 s of the 45, mostly because Phobos needs 313 steps a second), VPython copying messages
+(~6 s) and moving 81 bodies on screen (~4 s). Leaving Phobos and Deimos out in <code>main.py</code> is the biggest further saving.</p>
 <p>None of this changes the physics: Earth still lands 109 km from NASA after a year, and the "Stop Earth" experiment still takes 63.0 days.
 One lesson from doing it: importing a module <i>inside</i> a function (<code>import urllib.request</code>) makes that name local to the <b>whole</b>
 function, which broke an earlier line using <code>urllib.parse</code>. Importing the needed names directly (<code>from urllib.request import urlopen</code>) avoids that trap.</p>
@@ -1010,6 +1031,11 @@ smoothed thrust (inertia), runs smooth Follow/Overview flights, and positions VP
 <p><code>StarField</code> builds 1,500 tiny glowing boxes, 40% of them in a Milky-Way band, as one compound object that travels with
 the camera (a "skybox", Section 28).</p>
 
+<h3><code>realsky.py</code>: the real night sky</h3>
+<p>Switched on by "Real sky (NASA)" in the sidebar (Section 43). <code>prepare()</code> runs once in a separate process: it downloads NASA's
+Milky Way map and the Yale Bright Star Catalogue, re-draws the map in our ecliptic coordinates and saves both in <code>data/sky/</code>.
+<code>RealSky</code> then draws the map on a big sphere and the stars as one compound, both following the camera like the starfield.</p>
+
 <h3><code>experiments.py</code>: the "what if?" laboratory</h3>
 <p><code>ExperimentLab</code> changes masses, G and speeds, keeps a snapshot of the real state for "Back to the real Solar System",
 and runs experiments with adaptive time steps and collisions (<code>advance()</code>). <code>PRESETS</code> holds the one-click what-ifs (Section 35).</p>
@@ -1050,7 +1076,7 @@ to Mars (Section 41). <code>FlybyReplay</code> replays a real gravity assist the
 radius, tilts them to Saturn's real pole with <code>orient()</code>, and moves them with Saturn each frame (Sections 11 and 28).</p>
 
 <h3><code>swarm_view.py</code>: the asteroid belt on screen</h3>
-<p><code>SwarmClouds</code> draws each swarm as one VPython <code>points</code> object: dots created once, then moved 150 per frame in rotation,
+<p><code>SwarmClouds</code> draws each swarm as one VPython <code>points</code> object: dots created once, then moved up to 4,500 a second,
 sized by the camera's distance from the Sun (Section 28).</p>
 
 <h3><code>ui_theme.py</code>: the page layout</h3>
@@ -1064,7 +1090,9 @@ the run. Options: <code>--bodies</code>, <code>--start</code>, <code>--days</cod
 
 <h3><code>docs/build_docs.py</code>: this guide</h3>
 <p>Builds this PDF from <code>docs/source/guide.html</code> and fills in the generated appendices. <code>--check</code> lists
-code that changed since the guide was last built.</p>
+code that changed since the guide was last built. If the <code>pikepdf</code> package is installed it also shrinks the PDF without
+changing how it looks (2,105 KB → 1,217 KB, measured): the browser stores every piece of a PDF as a separate object, and pikepdf packs them
+into compressed "object streams". That matters because git keeps every committed version of the PDF forever.</p>
 
 <h3><code>docs/build_readme.py</code>: the self-updating README</h3>
 <p>Refills the marked blocks of <code>README.md</code> (<code>&lt;!-- AUTO:NAME --&gt;</code> … <code>&lt;!-- /AUTO:NAME --&gt;</code>) from the code. It uses
@@ -1094,7 +1122,7 @@ to 5 430 000 km.</p>
    ├─► stars.follow()          re-centre the star sphere on the camera
    ├─► trails.update_widths()  keep each trail ~1.5 px wide (every 6th frame)
    ├─► _update_hud()           date, speed, what you're following
-   └─► rate(60)                wait so we draw at most 60 frames per second</pre>
+   └─► time.sleep()            wait (really asleep, no CPU) so we draw at most 60 frames per second</pre>
 <p><b>Time debt:</b> each frame adds <i>days_per_second × 1 day × real_dt</i> to a "debt" and pays it off in whole steps of <i>dt</i>,
 where <i>real_dt</i> is the <b>measured</b> time since the last frame (not an assumed 1/60 s). So a slow or busy computer shows fewer frames
 but the simulation still runs at the chosen speed; the camera uses the same measured time. The remainder carries over, so even very slow
@@ -1145,7 +1173,8 @@ arrow keys would move the slider instead of the camera.</p>
 it travels with you and the stars never get closer, but turning shows different stars. About 40% of the dots are pulled toward a plane
 tilted 60° to the ecliptic, roughly the real angle of the <b>Milky Way</b> band (our galaxy is a flat disc and we're inside it). Because of the
 clipping trap (Section 29) the sphere's radius is kept at 4× the camera's look distance and rescaled when that changes. All dots are one
-compound object, so moving them costs one update per frame.</p>
+compound object, so moving them costs one update per frame. Ticking "Real sky (NASA)" swaps these made-up dots for the real sky
+(Section 43), built the same way.</p>
 
 <h3>The asteroid belt: thousands of dots</h3>
 <p>A sphere, label and trail for each of 1,800 asteroids would be far too slow and unreadable, so <code>swarm_view.py</code> draws each
@@ -1156,9 +1185,9 @@ same message built directly from the array cut the Python-side cost from about a
 <li><b>Create once, then only move.</b> In the browser, every point is a small sphere object. Clearing and re-adding 3,000 points 15 times
 a second meant building and discarding 45,000 objects a second, and the browser froze. Now the dots are created once and moved with
 VPython's <code>modify</code> command.</li>
-<li><b>A fixed budget per frame.</b> Moving every dot every few frames meant ~37,000 commands a second. The browser was too busy to report
-key presses in time, so the camera ignored the keyboard. Now 150 dots move per frame in rotation, so 1,800 are all refreshed about 5 times a
-second. A hidden swarm (sidebar checkbox) sends nothing at all.</li>
+<li><b>A fixed budget.</b> Moving every dot every few frames meant ~37,000 commands a second. The browser was too busy to report
+key presses in time, so the camera ignored the keyboard. Now at most 4,500 dots move per second (a budget per second, not per frame, so a
+faster frame rate doesn't mean more messages), so 1,800 are all refreshed about 2.5 times a second. A hidden swarm (sidebar checkbox) sends nothing at all.</li>
 <li><b>Size travels with each dot.</b> Dots are sized in world units in proportion to the camera's distance from the Sun (perspective in
 reverse, as for trails). Changing the whole cloud's radius doesn't resize dots that already exist, so the size is sent along with each dot's
 new position.</li>
@@ -1315,6 +1344,8 @@ Which single planet matters most for Earth? When your prediction is wrong, find 
   <tr><td>A moon flies away or crashes</td><td><i>dt</i> too large for its orbit; keep <code>suggest_time_step()</code> enabled</td></tr>
   <tr><td><code>JSONDecodeError: Expecting value</code> at start-up</td><td>An empty cache file from an interrupted save (before the
   2026-11-29 fix). Now handled automatically; with an old copy of the code, delete <code>data/horizons_cache.json</code></td></tr>
+  <tr><td>"Real sky" shows the stars but no Milky Way</td><td>VPython looks for the picture relative to the folder Python was started from.
+  Start <code>python main.py</code> from the project folder. To rebuild it, delete <code>data/sky/</code> and tick the box again</td></tr>
   <tr><td>NASA data looks stale / offline errors</td><td>Delete <code>data/horizons_cache.json</code> and <code>data/nasa_cache/</code> and re-run with internet</td></tr>
   <tr><td><code>import vpython</code> opens a browser tab</td><td>That's how VPython works; test physics with <code>check_accuracy.py</code> instead</td></tr>
 </table>
@@ -1818,6 +1849,82 @@ centre (402 km up), New Horizons' 2,304,591 km from Jupiter's (NASA: 2,304,505 k
 NASA" because it also has the moons, and the cruise uses its normal 25-minute steps.</p>
 </section>
 
+<!-- ============================== PART XIII ============================== -->
+<section class="part">
+<div class="part-label">Part XIII</div>
+<h1>The real sky</h1>
+<p>The background stars of Section 28 are made up: random dots with a rough band. Ticking <b>🌌 Real sky (NASA)</b> in the sidebar's
+Display section replaces them with the real sky: NASA's map of the Milky Way and every star you can see with the naked eye, each in its
+true place and colour. Like every extra, nothing is downloaded or loaded until the box is ticked; unticking it brings the simple dots back.</p>
+
+<h2 id="s43">43. NASA's Milky Way and 9,096 real stars</h2>
+<h3>Two sources</h3>
+<ul>
+  <li><b>The Milky Way's glow:</b> NASA's <i>Deep Star Maps 2020</i> (Goddard Space Flight Center, Scientific Visualization Studio), a
+  picture of the whole sky built from about 1.7 billion stars measured by ESA's Gaia and Hipparcos satellites. We use the version with the
+  bright stars taken out, 4096 × 2048 pixels. <i>Credit: NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2:
+  ESA/Gaia/DPAC.</i></li>
+  <li><b>The bright stars:</b> the <i>Yale Bright Star Catalogue</i> (5th edition), every star down to magnitude ~6.5, the faintest a sharp
+  eye sees on a dark night: 9,096 stars with positions. It comes from VizieR, the astronomers' catalogue service, which has several mirrors;
+  the code tries them in turn (on the day this was written, the main one in Strasbourg was down and the Harvard mirror answered).</li>
+</ul>
+<p>Measured the first time, from ticking the box to seeing the sky: 27 s (download 14 s, conversion 3 s, catalogue 4.5 s, building it
+in the browser 2 s). The next time everything comes from <code>data/sky/</code> (2.8 MB): 5 s.</p>
+
+<h3>Turning the sky by 23.44°</h3>
+<p>Star catalogues use <b>equatorial coordinates</b>: <i>right ascension</i> (the sky's "longitude", in hours: the sky turns 360° in 24 h,
+so 1 h = 15°) and <i>declination</i> (its "latitude"), measured from Earth's equator. Our simulation uses <b>ecliptic coordinates</b>,
+measured from the plane of Earth's orbit, because that's what NASA Horizons gives us (Section 20). The two planes are tilted by Earth's axial
+tilt, the <b>obliquity</b>, 23.44°, around the line where they cross (the direction of the spring equinox, our x axis). So each star's
+direction is turned by 23.44° around x:</p>
+<div class="eq"><i>y</i><sub>ecl</sub> = cos ε · <i>y</i><sub>eq</sub> + sin ε · <i>z</i><sub>eq</sub>,&nbsp;&nbsp;
+<i>z</i><sub>ecl</sub> = −sin ε · <i>y</i><sub>eq</sub> + cos ε · <i>z</i><sub>eq</sub>&nbsp;&nbsp;(ε = 23.44°)</div>
+
+<h3>Wrapping a picture around the sky</h3>
+<p>NASA's map is a flat picture: right ascension across (0 h in the middle, growing to the left), declination up and down. A VPython sphere
+wraps a picture its own way, so we measured how: a test picture whose colour encodes its own position (red = across, green = down) was
+put on a sphere, and from its centre the camera looked in 8 directions and read the colour straight ahead. All 8 fit one rule: across the
+picture goes around the screen's vertical axis, with the middle facing +z; the top edge is straight up. (The test also showed that VPython
+draws the <i>inside</i> of a sphere, so we can stand in it.) Then, for each of the 8 million pixels of a new picture, the code works out
+which direction of the sky that pixel will show, turns it from ecliptic to equatorial, and takes NASA's colour from there, blending the 4
+nearest pixels. This is <b>reprojection</b>; NumPy does all pixels at once in about 3 seconds.</p>
+<p>The map holds <i>linear</i> light (0 to 1), which a screen can't show directly, so it is "developed" like a photo (<b>tone mapping</b>):
+the emptiest sky (0.004, measured at the galactic poles) becomes black, the bright core of the Milky Way (0.25) becomes white, and a power
+curve lifts the faint parts in between. A first version without the black point made all of space look grey.</p>
+
+<h3>Star sizes and colours</h3>
+<p><b>Magnitudes</b> run backwards and are logarithmic: each magnitude is 2.512× fainter, so 5 magnitudes = 100×. Sirius (−1.46) sends us
+about 1,500 times more light than the faintest stars here (6.5). A screen can't show that range, so a star's size grows with the 8th root
+of its light and its brightness with a gentler curve.</p>
+<p>A star's <b>colour is its temperature</b>: it glows like any hot object, red at ~3,000 K, yellow-white like the Sun, blue-white above
+10,000 K. Catalogues give the colour as <b>B−V</b>, how much fainter the star is in blue light than in yellow-green light (bigger = redder =
+cooler). A formula fitted to glowing bodies (Ballesteros 2012) turns B−V into a temperature, and a second fit turns the temperature into
+red-green-blue. Results: Betelgeuse 3,333 K (orange-red), Rigel 10,516 K (blue-white), Sirius and Vega ~10,100 K. A star with the Sun's
+B−V of 0.65 gives 5,778 K; the Sun's real surface temperature is 5,772 K.</p>
+
+<h3>Is it in the right place? Three checks</h3>
+<table>
+  <tr><th>Check</th><th>Result</th></tr>
+  <tr><td>The Milky Way's glow in our picture (0–255, 40 × 40-pixel average)</td><td>Galactic centre 162, Cygnus 88, the two galactic
+  poles 5 and 7: the band is where it should be</td></tr>
+  <tr><td>Jupiter on 1 Jan 2026 (NASA positions, seen from Earth) among the catalogue stars</td><td>RA 7.52 h, Dec +22.0°: in Gemini, 2.5°
+  from δ Geminorum and 6.8° from Pollux (Jupiter is at opposition in Gemini on 10 January 2026)</td></tr>
+  <tr><td>NASA's map <i>with</i> stars (1024 × 512), reprojected by the same code: brightness at the 300 brightest catalogue stars</td>
+  <td>58% of them sit on a spot brighter than 95% of random spots; with the 23.44° turn deliberately the wrong way, only 9%</td></tr>
+</table>
+
+<h3>Drawing it</h3>
+<p>Like the starfield (Section 28), the real sky is a <b>skybox</b> centred on the camera. The picture goes on a sphere at 9× the camera's
+look distance, just inside VPython's far drawing limit (10×, Section 29), so it can't hide anything that would otherwise be drawn; the 9,096
+stars are tiny glowing boxes merged into one compound at 8×, in front of it. The "Milky Way glow" slider sets the picture's brightness
+(0 = stars only). NASA's 36 MB file is deleted after conversion; only the 2.5 MB picture and the star list are kept, and
+<code>data/sky/</code> is left out of git.</p>
+<div class="callout"><span class="callout-title">Why not just use NASA's small JPG?</span>
+NASA offers a ready-made JPG of the map, but only 1024 × 512 pixels: each pixel would cover 0.35° of sky, and wrapped around the whole view
+it looks blurry. The sharp versions only come as HDR <code>.exr</code> files, which is why the project now needs the <code>OpenEXR</code>
+package (in <code>requirements.txt</code>) to read them, once.</div>
+</section>
+
 <!-- ============================== APPENDICES ============================== -->
 <section class="part">
 <div class="part-label">Appendix A</div>
@@ -1837,6 +1944,15 @@ Private helpers (names starting with "_") are left out.</p>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-02</td><td>Lighter on the CPU: <code>visualize.run()</code> waits with a real sleep instead of VPython's busy-waiting
+  <code>rate(60)</code> (Python CPU 90% → 27% of a core, memory 109 → 72 MB, 36 → 48 frames/s); the asteroid-dot budget is now
+  4,500 a second (<code>swarm_view.DOTS_PER_SECOND</code>) instead of 150 a frame. Smaller files: <code>build_docs.py</code> compresses
+  the PDF with pikepdf (new optional requirement, about −40%). Sections 17, 26, 27 and 28 updated.</td></tr>
+  <tr><td>2026-12-01</td><td>The real sky: new <code>realsky.py</code> and a "Real sky (NASA)" switch with a "Milky Way glow" slider in the
+  sidebar. NASA's Deep Star Maps 2020 Milky Way, reprojected to ecliptic coordinates and tone-mapped, plus the 9,096 stars of the Yale Bright
+  Star Catalogue with true positions, brightness and colours; nothing loads until ticked. <code>nasa_api.replace_file()</code> split out of
+  <code>save_text_safely()</code>; new <code>OpenEXR</code> requirement; <code>data/sky/</code> git-ignored. New Part XIII (Section 43);
+  Sections 26, 28, 32 and contents updated.</td></tr>
   <tr><td>2026-11-29</td><td>Start-up crash fixed: the NASA cache could be left empty by an interrupted save, and the next start
   failed with <code>JSONDecodeError</code>. New <code>nasa_api.save_text_safely()</code> (write a temporary file, then swap it in),
   saves that merge with what is already on disk, and recovery from a damaged cache file in <code>data_sources.py</code>.

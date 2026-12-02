@@ -20,8 +20,8 @@ HOW THE DOTS ARE UPDATED (all found by testing)
   build and throw away 45,000 objects a second, and it froze. So the points
   are created ONCE and afterwards only MOVED (VPython's "modify" command).
 - Only dots whose picture has visibly CHANGED are sent (moved about a third
-  of a pixel, size out of date, or destroyed), at most DOTS_PER_FRAME per
-  frame, most-changed first. Moving ALL dots every few frames meant ~37,000
+  of a pixel, size out of date, or destroyed), at most DOTS_PER_SECOND a
+  second, most-changed first. Moving ALL dots every few frames meant ~37,000
   commands a second; the browser was so busy that it stopped reporting key
   presses in time, and the camera ignored the keyboard. When paused, or
   zoomed far out where the belt barely moves on screen, almost nothing is
@@ -55,10 +55,13 @@ WHAT TO LOOK FOR
   Watch them travel around the Sun together with Jupiter.
 """
 
+import time
+
 import numpy as np
 from vpython import mag, points, vector
 
-DOTS_PER_FRAME = 150        # at most this many dots sent per frame
+DOTS_PER_SECOND = 4500      # at most this many dot updates sent per second (a time budget, not per frame:
+                            # a faster frame rate must not mean more messages)
 SIZE_PER_DISTANCE = 0.0016  # dot radius / (camera's distance from the Sun)
 POSITION_TOLERANCE = 0.0005 # a dot is re-sent once it has moved this x its distance from the camera
 OVERSIZE = 3.0              # a dot this many times too big (camera flew in fast) counts as "oversized"
@@ -120,7 +123,10 @@ class SwarmClouds:
     def update(self, camera_pos):
         """
         Call EVERY frame (also while paused). Sends only the dots whose
-        picture has really changed, up to DOTS_PER_FRAME, most-changed first.
+        picture has really changed, most-changed first, within a budget of
+        DOTS_PER_SECOND. The budget is per SECOND, not per frame: once the
+        frame rate went up (visualize.run stopped busy-waiting), a per-frame
+        budget would have sent more messages and cost more CPU.
 
         For ALL dots at once (NumPy, cheap) it compares where each dot is now
         with what the browser is showing, and picks a dot if
@@ -136,7 +142,13 @@ class SwarmClouds:
         """
         cam = np.array([camera_pos.x, camera_pos.y, camera_pos.z])
         r = self._radius or 0.02
-        budget = DOTS_PER_FRAME
+        # The budget refills with real time (at most 0.1 s worth is saved up).
+        now = time.perf_counter()
+        elapsed = min(now - getattr(self, "_last_update", now), 0.1)
+        self._last_update = now
+        self._allowance = min(getattr(self, "_allowance", 0.0) + DOTS_PER_SECOND * elapsed, DOTS_PER_SECOND * 0.1)
+        budget = int(self._allowance)
+        start_budget = budget
         # TAKE TURNS: a different swarm goes first each frame. Found by testing:
         # with a fixed order, after a time jump the main belt used the whole
         # budget for seconds and the trojans got none at all.
@@ -177,6 +189,7 @@ class SwarmClouds:
             group["sent_pos"][todo] = xyz[todo]
             group["sent_radius"][todo] = r
             group["sent_alive"][todo] = alive[todo]
+        self._allowance -= start_budget - budget
 
     def update_size(self, camera_pos, sun_pos):
         """

@@ -62,14 +62,18 @@ BSC_QUERY = ("/viz-bin/asu-tsv?-source=V/50/catalog&-out=HR,Name,RAJ2000,DEJ2000
 
 OBLIQUITY_DEG = 23.4392911     # Earth's axial tilt at J2000, the angle between equator and ecliptic
 TEXTURE_SIZE = (4096, 2048)    # width x height of the picture we wrap around the sky
-BRIGHTEST_FLUX = 0.42          # NASA map value shown as full white (its brightest 0.1% of pixels)
+# Tone mapping (measured on NASA's map: darkest sky, at the galactic poles, ~0.004;
+# median pixel 0.014; Cygnus 0.05; the galactic centre 0.11; brightest 0.1% above 0.41)
+BLACK_FLUX = 0.004             # shown as black: the emptiest sky, so space looks dark, not grey
+WHITE_FLUX = 0.25              # shown as full white: the bright core of the Milky Way and above
+TONE_POWER = 1 / 1.5           # how much the faint glow is lifted (1 = not at all)
 
 # Drawing (see camera.py: VPython only draws between d/100 and 10*d, d = look distance)
 GLOW_RADIUS_FACTOR = 9.0       # the Milky Way sphere: just inside the far limit, so it hides nothing
 STAR_RADIUS_FACTOR = 8.0       # stars: just in front of the glow
 BASE_RADIUS = 1000.0           # stars are built at this radius, then rescaled (like starfield.py)
 FAINTEST_MAG = 6.5             # the faintest stars in the catalogue
-GLOW_BRIGHTNESS = 0.8          # default strength of the Milky Way's glow (0 = off, 1 = full)
+GLOW_BRIGHTNESS = 1.0          # default strength of the Milky Way's glow (0 = off, 1 = full)
 
 
 # ---------------------------------------------------------------------------
@@ -241,12 +245,16 @@ def _bilinear(img, row, col):
 
 def tone_map(linear):
     """
-    Light values -> screen colours (0..255). Like a camera: the brightest
-    parts are set to white, and a "gamma" curve brightens the faint parts the
-    way our eyes and screens expect (screens are not linear).
+    Light values -> screen colours (0..255), like developing a photo:
+      * a BLACK POINT: the emptiest sky becomes black (otherwise the faint
+        glow of millions of unresolved stars makes all of space look grey),
+      * a WHITE POINT: the bright core of the Milky Way becomes white,
+      * in between a power curve lifts the faint parts a little, because
+        our eyes (and screens) are not linear: half the light looks much
+        more than half as bright.
     """
-    x = np.clip(linear / BRIGHTEST_FLUX, 0, 1)
-    return (255 * x ** (1 / 2.2)).round().astype(np.uint8)
+    x = np.clip((linear - BLACK_FLUX) / (WHITE_FLUX - BLACK_FLUX), 0, 1)
+    return (255 * x ** TONE_POWER).round().astype(np.uint8)
 
 
 def star_color(b_minus_v):

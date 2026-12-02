@@ -70,7 +70,6 @@ from vpython import (
     local_light,
     mag,
     menu,
-    rate,
     slider,
     sphere,
     textures,
@@ -101,8 +100,9 @@ MOON_ZONE = 3.0
 MOON_GAMMA = 0.25
 SLIDER_LENGTH = 290          # pixels, to fit the sidebar
 POSITION_TOLERANCE = 0.0005  # skip moves smaller than this x distance to camera (~1/3 pixel)
-LAZY_AFTER_FRAMES = 10       # build the star background and belt dots after this many frames
-REAL_SKY_GLOW = 0.8          # starting brightness of the Milky Way picture (realsky.py), slider 0..1.5
+MAX_FPS = 60                 # at most this many frames a second (see run())
+LAZY_AFTER_FRAMES = 10      # build the star background and belt dots after this many frames
+REAL_SKY_GLOW = 1.0          # starting brightness of the Milky Way picture (realsky.py), slider 0..1.5
 CRAFT_NAME = "Spacecraft"    # the body added by the Mission planner (mission_view.py)
 CRAFT_SIZE = 0.015           # the satellite body's width in screen units (it's drawn, not to scale)
 DISH_TURN_DEGREES = 3.0      # re-point the dish at Earth only after Earth's direction moved this much
@@ -1101,7 +1101,7 @@ class SolarSystemView:
         Animate forever (close the browser tab / Ctrl+C to stop).
 
         REAL ELAPSED TIME
-        rate(60) aims for 60 loops a second, but a heavy frame (lots of
+        The loop aims for MAX_FPS frames a second, but a heavy frame (lots of
         physics steps, a busy computer) can take longer. So the clocks use the
         MEASURED time since the last frame (real_dt), not a fixed 1/60 s.
         Otherwise a slow computer would also run the simulation slower.
@@ -1110,10 +1110,24 @@ class SolarSystemView:
         each frame. On a computer where Python and the browser compete for
         the same CPU, every frame then waited for a round trip, and the
         controls got slower, not faster.)
+
+        WAITING WITHOUT WORKING
+        VPython's rate(60) waits for the next frame by sleeping in steps of
+        1/60 s and then BUSY-WAITING the rest: asking the clock "is it time
+        yet?" millions of times a second (60 million times in 45 s, measured).
+        That kept one CPU core ~90% busy even when there was nothing to do.
+        In our (non-notebook) mode rate() does nothing else, so we wait with
+        a real sleep instead: since Python 3.11 time.sleep on Windows is
+        accurate to about a millisecond, and a sleeping program uses no CPU.
         """
-        last = time.perf_counter()
+        frame = 1.0 / MAX_FPS
+        last = next_frame = time.perf_counter()
         while True:
-            rate(60)  # at most 60 frames per second
+            wait = next_frame - time.perf_counter()
+            if wait > 0:
+                time.sleep(wait)
+            # Plan the next frame; after a slow frame, don't try to catch up.
+            next_frame = max(next_frame + frame, time.perf_counter())
             now = time.perf_counter()
             real_dt = min(now - last, 0.25)   # cap: after a hiccup, don't leap ahead
             last = now

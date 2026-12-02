@@ -60,8 +60,8 @@ SMALL_BODIES = [("99942", "Apophis")]
 # Crowds of real asteroids, drawn as clouds of dots (see swarm_view.py).
 # Orbits come from NASA in one request each; "count" = how many of the
 # largest. Classes: IMB/MBA/OMB = inner/main/outer belt, TJN = Jupiter trojans.
-# More dots = each dot is refreshed less often (swarm_view.py moves 150 dots
-# per frame, so 1,800 dots are all refreshed 5 times a second).
+# More dots = each dot is refreshed less often (swarm_view.py moves 4,500 dots
+# a second, so 1,800 dots are all refreshed about 2.5 times a second).
 SWARMS = [
     {"label": "Main belt", "sb_class": "IMB,MBA,OMB", "count": 1500},
     {"label": "Jupiter trojans", "sb_class": "TJN", "count": 300},

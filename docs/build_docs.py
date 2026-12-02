@@ -152,6 +152,32 @@ def find_browser():
     return None
 
 
+def shrink(pdf_path):
+    """
+    Make the PDF smaller WITHOUT changing how it looks (optional: needs the
+    pikepdf package; skipped if it isn't installed).
+
+    The browser writes every piece of the PDF (pages, fonts, links) as its
+    own separately stored object. pikepdf packs those small objects together
+    into compressed "object streams" and recompresses the rest: measured
+    2,105 KB -> 1,217 KB for this guide. Smaller matters because git keeps
+    EVERY committed version of the PDF forever.
+    """
+    try:
+        import pikepdf
+    except ImportError:
+        print("(pikepdf not installed: PDF left uncompressed. pip install pikepdf to shrink it ~40%.)")
+        return
+    before = pdf_path.stat().st_size
+    small = pdf_path.with_name(pdf_path.stem + "_small.pdf")
+    with pikepdf.open(pdf_path) as pdf:
+        pdf.remove_unreferenced_resources()
+        pdf.save(small, compress_streams=True, recompress_flate=True,
+                 object_stream_mode=pikepdf.ObjectStreamMode.generate)
+    small.replace(pdf_path)
+    print(f"PDF compressed: {before // 1024:,} KB -> {pdf_path.stat().st_size // 1024:,} KB")
+
+
 def build():
     source = SOURCE.read_text(encoding="utf-8")
     page = (source
@@ -171,6 +197,7 @@ def build():
         browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
         f"--print-to-pdf={tmp_pdf}", OUTPUT_HTML.as_uri(),
     ], check=True, timeout=180, capture_output=True)
+    shrink(tmp_pdf)
     try:
         tmp_pdf.replace(PDF)
     except PermissionError:
