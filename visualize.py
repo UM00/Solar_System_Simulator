@@ -88,16 +88,9 @@ from starfield import StarField
 from swarm_view import SwarmClouds
 from trails import OrbitTrails
 
-# ---- drawing scales (change these freely; they don't touch the physics) ---
-DISTANCE_SCALE = 10.0 / AU   # 1 AU -> 10 screen units
-EARTH_RADIUS_M = 6.371e6
-PLANET_SIZE = 0.20           # Earth's drawn radius, in screen units
-STAR_SIZE = 1.2              # the Sun's drawn radius (capped, or it would swallow Mercury)
-MIN_SIZE = 0.012             # smallest drawn radius, so small moons/asteroids stay visible
-# Moon distances (see _scene_position): true to the PLANET'S drawn size out to
-# MOON_ZONE planet radii (where rings live), compressed beyond that.
-MOON_ZONE = 3.0
-MOON_GAMMA = 0.25
+# ---- drawing scales: shared with the web view, so they live in scene_scale.py ---
+from scene_scale import DISTANCE_SCALE, display_radius, moon_distance   # noqa: E402
+
 SLIDER_LENGTH = 290          # pixels, to fit the sidebar
 POSITION_TOLERANCE = 0.0005  # skip moves smaller than this x distance to camera (~1/3 pixel)
 MAX_FPS = 60                 # at most this many frames a second (see run())
@@ -129,15 +122,6 @@ def to_scene_array(p):
 def to_scene_axes(p):
     """Only swap the axes, no scaling: for DIRECTIONS such as the stars' (realsky.py)."""
     return np.column_stack([p[:, 0], p[:, 2], -p[:, 1]])
-
-
-def display_radius(body):
-    if body.radius > 1e8:  # bigger than any planet -> it's a star
-        return STAR_SIZE
-    # Square root keeps the size ORDER right (Jupiter > Earth > Moon)
-    # without the giants being absurdly large. A minimum size keeps tiny
-    # moons and asteroids (Phobos is 22 km wide) visible as dots.
-    return max(PLANET_SIZE * math.sqrt(body.radius / EARTH_RADIUS_M), MIN_SIZE)
 
 
 class SolarSystemView:
@@ -971,8 +955,7 @@ class SolarSystemView:
             planet = self.bodies_by_name[name]
             if d == 0:
                 continue
-            q = d / planet.radius
-            q_drawn = q if q <= MOON_ZONE else MOON_ZONE * (q / MOON_ZONE) ** MOON_GAMMA
+            q_drawn = moon_distance(d / planet.radius)
             extra = q_drawn * self.spheres[name].radius - d * DISTANCE_SCALE
             if extra > 0:
                 drawn += to_scene(rel).norm() * extra
@@ -980,22 +963,11 @@ class SolarSystemView:
 
     def _scene_position(self, i, body, positions_by_name):
         """
-        Where to DRAW a body. Moons need special care.
-
-        Planets are drawn ~150x too big (sqrt sizes) but distances between
-        planets are true to scale, so a moon at its real distance would sit
-        INSIDE its enlarged planet. So distances around a planet are measured
-        in that planet's radii (q = distance / planet radius) and drawn in
-        its DRAWN radii:
-          - out to MOON_ZONE (3 radii) exactly as is. That's where rings
-            live, so rings and the planet keep their true proportions;
-          - beyond that, compressed with a power law,
-                q' = 3 * (q / 3)^0.25
-            the same idea as the square-root sizes: the ORDER of the moons is
-            kept, they never land inside the planet or its rings, and far
-            moons (Iapetus at 61 Saturn radii) don't fly off the screen.
-        Examples: our Moon (60 Earth radii) -> 6.4; Io (6 Jupiter radii) -> 3.6;
-        Titan (21 Saturn radii) -> 4.9.
+        Where to DRAW a body. Moons need special care: a moon at its real
+        distance would sit INSIDE its enlarged planet, so distances around a
+        planet are measured in that planet's radii (q = distance / planet
+        radius) and drawn in its DRAWN radii, compressed by
+        scene_scale.moon_distance (q' = q out to 3 radii, 3*(q/3)^0.25 beyond).
         """
         if body.name == CRAFT_NAME:
             return self._craft_scene_position(i)
@@ -1008,7 +980,7 @@ class SolarSystemView:
             q = np.linalg.norm(rel) / parent.radius
             if q == 0:
                 return to_scene(parent_pos)
-            q_drawn = q if q <= MOON_ZONE else MOON_ZONE * (q / MOON_ZONE) ** MOON_GAMMA
+            q_drawn = moon_distance(q)
             direction = to_scene(rel).norm()
             return to_scene(parent_pos) + direction * q_drawn * self.spheres[body.parent].radius
         return to_scene(pos)

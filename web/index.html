@@ -1,0 +1,86 @@
+<!doctype html>
+<!--
+  The web view's page (see web_view.py). Python sends positions over a
+  WebSocket; app.js draws everything with Three.js.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solar System Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23ffb347'/><ellipse cx='50' cy='50' rx='46' ry='14' fill='none' stroke='%239ab' stroke-width='5'/></svg>">
+  <link rel="stylesheet" href="style.css">
+  <!-- An "import map": lets app.js say  import ... from 'three'  and get our downloaded copy. -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+
+  <!-- HUD: top-left readout -->
+  <div id="hud">
+    <div id="hud-date">connecting…</div>
+    <div id="hud-info"></div>
+    <div id="hud-hint">H or ☰ for controls · W/A/S/D fly · hold left mouse to steer · wheel to glide</div>
+  </div>
+
+  <button id="menu-button" title="Controls (H)">☰</button>
+
+  <!-- Sidebar with all the controls -->
+  <aside id="sidebar" class="open">
+    <section>
+      <h2>Simulation</h2>
+      <div class="row">
+        <button id="pause">Pause</button>
+        <button id="home">Overview</button>
+      </div>
+      <label class="slider">Speed <span id="speed-text"></span>
+        <input id="speed" type="range" min="-2" max="2.5" step="0.01">
+      </label>
+      <label class="select">Follow
+        <select id="follow"><option value="">(free flight)</option></select>
+      </label>
+    </section>
+
+    <section>
+      <h2>Camera</h2>
+      <label class="slider">Flight speed <span id="flight-text">1.0×</span>
+        <input id="flight" type="range" min="-1" max="1" step="0.01" value="0">
+      </label>
+      <label class="slider">Camera glide <span id="glide-text">0.45 s</span>
+        <input id="glide" type="range" min="0.05" max="1.5" step="0.01" value="0.45">
+      </label>
+    </section>
+
+    <section>
+      <h2>Display</h2>
+      <label class="check"><input id="trails" type="checkbox" checked> Show trails</label>
+      <label class="check"><input id="history" type="checkbox"> Full trail history</label>
+      <div class="row"><button id="clear-trails">Clear trails</button></div>
+      <label class="check"><input id="labels-on" type="checkbox" checked> Labels</label>
+      <label class="check"><input id="stars" type="checkbox" checked> Stars</label>
+      <label class="check"><input id="maps" type="checkbox" checked> Planet maps</label>
+      <label class="check"><input id="rings" type="checkbox" checked> Saturn's rings</label>
+      <div id="swarm-boxes"></div>
+      <label class="check"><input id="realsky" type="checkbox"> 🌌 Real sky (NASA)</label>
+      <label class="slider">Milky Way glow <span id="glow-text">1.00</span>
+        <input id="glow" type="range" min="0" max="1.5" step="0.01" value="1">
+      </label>
+      <p id="realsky-status" class="note"></p>
+    </section>
+
+    <p class="note">Web view (Three.js) — phase 3. Experiments, events, the physics lab and missions
+      are still in the classic view: <code>python main.py</code>.</p>
+    <p class="note">Planet maps: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System
+      Scope</a> (CC BY 4.0), based on NASA mission images. Saturn's rings: NASA Saturnian Rings Fact Sheet.</p>
+  </aside>
+
+  <div id="offline" hidden>
+    <div>The simulation has stopped.<br><small>Run <code>python main.py --viewer web</code> again, then reload this page.</small></div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

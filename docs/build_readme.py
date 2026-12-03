@@ -48,9 +48,11 @@ LAYERS = {
     "Entry points": ["main", "check_accuracy"],
     "NASA data": ["nasa_api", "data_sources", "orbital_elements"],
     "Physics engine": ["body", "physics", "integrator", "simulation", "experiments", "events", "physics_lab", "mission_planner", "gravity_assist"],
-    "3D view": ["visualize", "camera", "trails", "starfield", "realsky", "swarm_view", "rings", "ui_theme", "mission_view"],
+    "3D view": ["visualize", "camera", "trails", "starfield", "realsky", "swarm_view", "rings", "ui_theme", "mission_view",
+                "scene_scale", "web_view"],
 }
 NASA_MARKERS = {"astroquery", "urllib"}   # imports that mean "talks to NASA"
+NOT_NASA = {"web_view"}                   # uses urllib only to download Three.js, not NASA data
 
 
 # ---------------------------------------------------------------- helpers
@@ -100,7 +102,7 @@ def block_architecture(info):
     for m in sorted(names):
         for dep in sorted(info[m]["imports"] & names):
             out.append(f"    {m} --> {dep}")
-        if info[m]["imports"] & NASA_MARKERS:
+        if info[m]["imports"] & NASA_MARKERS and m not in NOT_NASA:
             out.append(f"    {m} -.-> NASA")
     out += ["    classDef nasa fill:#fdf3e2,stroke:#a3640b", "    class NASA nasa", "```"]
     return "\n".join(out)

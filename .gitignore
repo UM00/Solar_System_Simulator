@@ -7,3 +7,8 @@ docs/build/guide_tmp.pdf
 /CLAUDE.md
 # Real sky (realsky.py): downloaded and converted on first use
 data/sky/
+
+# Web view (web_view.py): Three.js, downloaded on first use
+web/vendor/
+# Planet maps for the web view: downloaded on first use
+data/textures/

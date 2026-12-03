@@ -3,7 +3,8 @@ main.py - start the 3D Solar System.
 
 Run from a terminal with your .venv activated:
 
-    python main.py
+    python main.py                  the classic VPython view
+    python main.py --viewer web     the new Three.js web view (web_view.py)
 
 A browser tab opens with the 3D view.
 
@@ -21,9 +22,10 @@ Body / Simulation design. All moon and asteroid data comes from NASA/JPL
 through nasa_api.py.
 """
 
+import argparse
+
 from data_sources import build_system, suggest_time_step
 from simulation import Simulation
-from visualize import SolarSystemView
 
 # ============================== SETTINGS ===================================
 START_DATE = "2026-01-01"   # real NASA positions on this date
@@ -70,10 +72,20 @@ SWARMS = [
 
 DT_HOURS = 1.0              # largest time step allowed. Made smaller automatically for fast moons
 DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
+
+# Which 3D view: "vpython" (the classic view, all panels) or "web" (the new
+# Three.js view in web/, being built up in phases). The command line wins:
+#     python main.py --viewer web
+VIEWER = "vpython"
 # ===========================================================================
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Start the 3D Solar System.")
+    parser.add_argument("--viewer", choices=["vpython", "web"], default=VIEWER,
+                        help=f"which 3D view to open (default from SETTINGS: {VIEWER})")
+    viewer = parser.parse_args().viewer
+
     print(f"Loading bodies for {START_DATE} from NASA/JPL (cached after the first run)...")
     bodies = build_system(START_DATE, BODY_NAMES, MOONS, SMALL_BODY_QUERIES, SMALL_BODIES, SWARMS)
     named = [b.name for b in bodies if not b.swarm]
@@ -95,7 +107,12 @@ def main():
     print("Opening the 3D view in your browser...")
     # rebuild: the same system on another date, for "Real events > Show me" (time travel).
     rebuild = lambda date: build_system(date, BODY_NAMES, MOONS, SMALL_BODY_QUERIES, SMALL_BODIES, SWARMS)
-    view = SolarSystemView(sim, START_DATE, days_per_second=DAYS_PER_SECOND, rebuild=rebuild)
+    # Import ONLY the chosen view: importing VPython opens a browser tab by itself.
+    if viewer == "web":
+        from web_view import WebView as View
+    else:
+        from visualize import SolarSystemView as View
+    view = View(sim, START_DATE, days_per_second=DAYS_PER_SECOND, rebuild=rebuild)
     view.run()
 
 

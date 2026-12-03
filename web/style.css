@@ -1,0 +1,69 @@
+/* The web view's look: a full-window 3D view, a HUD (top-left) and a sidebar (right). */
+:root {
+  --glass: rgba(14, 18, 30, 0.78);
+  --edge: rgba(140, 170, 255, 0.18);
+  --text: #e8ecf6;
+  --dim: #9aa6c2;
+  --accent: #ffb347;
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); font: 13px/1.4 var(--font); }
+#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+
+/* Body names: positioned every frame by app.js */
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; color: #dfe6ff;
+  text-shadow: 0 0 3px #000, 0 0 6px #000; will-change: transform;
+}
+.label.star { color: var(--accent); }
+
+/* HUD */
+#hud { position: fixed; top: 14px; left: 16px; pointer-events: none; text-shadow: 0 0 4px #000; }
+#hud-date { font-size: 22px; font-weight: 600; letter-spacing: 0.5px; font-variant-numeric: tabular-nums; }
+#hud-info { color: var(--text); margin-top: 2px; }
+#hud-hint { color: var(--dim); margin-top: 4px; font-size: 11.5px; }
+
+/* Sidebar */
+#menu-button {
+  position: fixed; top: 12px; right: 14px; z-index: 3; width: 38px; height: 38px; font-size: 18px;
+  border-radius: 10px; border: 1px solid var(--edge); background: var(--glass); color: var(--text); cursor: pointer;
+}
+#sidebar {
+  position: fixed; top: 58px; right: 14px; bottom: 14px; width: 310px; overflow-y: auto; z-index: 2;
+  padding: 6px 16px 14px; border-radius: 14px; border: 1px solid var(--edge);
+  background: var(--glass); backdrop-filter: blur(10px);
+  transform: translateX(340px); transition: transform 0.25s ease;
+}
+#sidebar.open { transform: none; }
+#sidebar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); margin: 14px 0 8px; }
+#sidebar section + section { border-top: 1px solid var(--edge); }
+.row { display: flex; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+button {
+  font: inherit; color: var(--text); background: rgba(120, 150, 255, 0.12); border: 1px solid var(--edge);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { background: rgba(120, 150, 255, 0.24); }
+label { display: block; margin: 8px 0; color: var(--dim); }
+label span { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
+label.check { color: var(--text); cursor: pointer; margin: 6px 0; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 4px; }
+input[type=checkbox] { accent-color: var(--accent); }
+select {
+  width: 100%; margin-top: 4px; font: inherit; color: var(--text); background: #1a2033;
+  border: 1px solid var(--edge); border-radius: 8px; padding: 5px;
+}
+.note { color: var(--dim); font-size: 11.5px; margin-top: 16px; }
+code { color: var(--accent); }
+
+#offline { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.7); z-index: 5; text-align: center; font-size: 16px; }
+#offline[hidden] { display: none; }
+
+@media (max-width: 600px) {
+  #sidebar { left: 16px; width: auto; }
+  #hud-hint { display: none; }
+}
+
+.note a { color: var(--dim); }

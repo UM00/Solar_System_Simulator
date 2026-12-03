@@ -50,17 +50,10 @@ import math
 
 from vpython import cross, extrusion, mag, norm, shapes, vector
 
-# (name, inner edge, outer edge [Saturn equatorial radii], optical depth, albedo)
-# Middle of NASA's quoted ranges where a range is given.
-SATURN_RINGS = [
-    ("C ring",           1.239, 1.526, 0.10, 0.20),
-    ("B ring",           1.526, 1.950, 1.50, 0.50),
-    ("Cassini Division", 1.950, 2.030, 0.05, 0.30),
-    ("A ring",           2.030, 2.270, 0.70, 0.50),
-    ("F ring",           2.318, 2.322, 0.10, 0.60),
-]
-SATURN_EQUATORIAL_RADIUS_KM = 60268.0
-ICE_COLOR = vector(1.0, 0.93, 0.80)      # pale, slightly warm ice
+# The ring table (NASA data) lives in scene_scale.py, shared with the web view.
+from scene_scale import RING_ICE_COLOR, SATURN_EQUATORIAL_RADIUS_KM, SATURN_RINGS
+
+ICE_COLOR = vector(*RING_ICE_COLOR)      # pale, slightly warm ice
 THICKNESS = 0.003                        # in drawn Saturn radii (visibly thin, still drawable)
 
 

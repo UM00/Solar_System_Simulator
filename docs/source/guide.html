@@ -149,6 +149,8 @@
     <li class="sub"><a href="#s42">42. Gravity assists: Juno and New Horizons</a></li>
     <li class="tpart">Part XIII: The real sky</li>
     <li class="sub"><a href="#s43">43. NASA's Milky Way and 9,096 real stars</a></li>
+    <li class="tpart">Part XIV: The web view</li>
+    <li class="sub"><a href="#s44">44. A new 3D view in the browser (Three.js)</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -254,6 +256,7 @@ four questions. Keep them in <b>separate pieces of code</b> and the whole projec
 pip install -r requirements.txt       # 3. install the packages
 python check_accuracy.py              # 4. test the physics against NASA (no window)
 python main.py                        # 5. open the 3D view in your browser
+python main.py --viewer web           #    ...or the new web view (Part XIV)
 python nasa_api.py                    # 6. try the NASA data module on its own
 python docs/build_docs.py             # 7. rebuild this guide
 python docs/build_readme.py           # 8. refresh README.md (GitHub does this on every push)</pre>
@@ -1036,6 +1039,22 @@ the camera (a "skybox", Section 28).</p>
 Milky Way map and the Yale Bright Star Catalogue, re-draws the map in our ecliptic coordinates and saves both in <code>data/sky/</code>.
 <code>RealSky</code> then draws the map on a big sphere and the stars as one compound, both following the camera like the starfield.</p>
 
+<h3><code>scene_scale.py</code>: the drawing scales, shared</h3>
+<p>The "fake units" of Section 28 (1 AU = 10 screen units, square-root sizes, moons pushed out with <code>moon_distance()</code>) used to
+live inside <code>visualize.py</code>. Now both 3D views import them from here, so they can never disagree. <code>ScenePlacer</code> places
+all bodies at once with NumPy, for the web view. Saturn's ring table (NASA data) lives here too, for <code>rings.py</code> and the
+web view alike. It has no VPython in it on purpose: importing VPython opens a browser tab.</p>
+
+<h3><code>web_view.py</code> and the <code>web/</code> folder: the new 3D view</h3>
+<p>Started with <code>python main.py --viewer web</code> (Part XIV). <code>web_view.py</code> runs the physics and a small web server
+that also serves the planet maps and the real sky, and runs long jobs in a separate process (<code>run_in_process</code>)
+(<code>aiohttp</code>, already installed with VPython); the browser files in <code>web/</code> do all the drawing with Three.js:
+<code>index.html</code> (the page and its sidebar), <code>style.css</code> (the look), <code>app.js</code> (scene, labels, controls),
+<code>camera.js</code> (the flying camera, ported line by line from <code>camera.py</code>), <code>trails.js</code> (the orbit
+trails, same rules as <code>trails.py</code>, fading with age) and <code>looks.js</code> (planet maps, Earth's night lights, clouds and
+air, the Sun's glow, Saturn's rings). Three.js itself is downloaded once into <code>web/vendor/</code>, the planet maps into
+<code>data/textures/</code>.</p>
+
 <h3><code>experiments.py</code>: the "what if?" laboratory</h3>
 <p><code>ExperimentLab</code> changes masses, G and speeds, keeps a snapshot of the real state for "Back to the real Solar System",
 and runs experiments with adaptive time steps and collisions (<code>advance()</code>). <code>PRESETS</code> holds the one-click what-ifs (Section 35).</p>
@@ -1347,6 +1366,16 @@ Which single planet matters most for Earth? When your prediction is wrong, find 
   <tr><td>"Real sky" shows the stars but no Milky Way</td><td>VPython looks for the picture relative to the folder Python was started from.
   Start <code>python main.py</code> from the project folder. To rebuild it, delete <code>data/sky/</code> and tick the box again</td></tr>
   <tr><td>NASA data looks stale / offline errors</td><td>Delete <code>data/horizons_cache.json</code> and <code>data/nasa_cache/</code> and re-run with internet</td></tr>
+  <tr><td>Web view: "The simulation has stopped"</td><td>The Python side ended (closed terminal, Ctrl+C or an error: read the terminal).
+  Run <code>python main.py --viewer web</code> again and reload the page</td></tr>
+  <tr><td>Web view: a blank page on the very first start</td><td>Three.js is downloaded once (~700 KB) and needs internet that one
+  time. If it failed, delete <code>web/vendor/</code> and start again online</td></tr>
+  <tr><td>Web view: planets stay plain colours</td><td>The maps are downloaded on first use and need internet that once; the terminal
+  says which one failed. Untick and tick "Planet maps" to try again</td></tr>
+  <tr><td>Web view: Saturn's rings look dark</td><td>That's real in 2025–2027: the Sun is only a few degrees from the ring plane
+  (Section 44). Set <code>START_DATE</code> to 2032 to see them brightly lit</td></tr>
+  <tr><td>Web view: "Could not prepare the real sky"</td><td>The first time needs internet (36 MB from NASA, plus the star catalogue).
+  Tick the box again once online; afterwards <code>data/sky/</code> is reused, also by the classic view</td></tr>
   <tr><td><code>import vpython</code> opens a browser tab</td><td>That's how VPython works; test physics with <code>check_accuracy.py</code> instead</td></tr>
 </table>
 
@@ -1925,6 +1954,142 @@ it looks blurry. The sharp versions only come as HDR <code>.exr</code> files, wh
 package (in <code>requirements.txt</code>) to read them, once.</div>
 </section>
 
+<!-- ============================== PART XIV ============================== -->
+<section class="part">
+<div class="part-label">Part XIV</div>
+<h1>The web view</h1>
+<p>VPython made it easy to get a 3D Solar System on screen, but it limits both the look (plain shapes) and the speed (every change is a
+message that VPython copies, Section 17). The web view is its replacement, being built in phases. <b>Phase 1</b>: every body, the
+Sun's light, orbit trails, labels, the flying camera and the main controls. <b>Phase 2</b>: the look (real planet maps, Earth's night
+side, clouds and air, the Sun's glow, Saturn's rings, fading trails). <b>Phase 3</b>: the asteroid belt and Jupiter's trojans as
+dots, and the real sky. Still to come (phase 4): the Experiments, Real events, Physics lab and Mission panels; until then they stay in
+the classic view (<code>python main.py</code>).</p>
+
+<h2 id="s44">44. A new 3D view in the browser (Three.js)</h2>
+<h3>Splitting the work: a server and a client</h3>
+<p>In the classic view, Python describes every object ("a sphere here, this colour") and sends a message for every change. In the web
+view the work is split the way games and planetarium programs do it:</p>
+<pre class="code">Python  (web_view.py)                     Browser  (web/app.js + Three.js)
+---------------------                     -------------------------------
+steps the SAME Simulation   --positions-->  draws everything on the graphics card
+                               ~2.6 KB          spheres, light, trails, labels, camera
+pause, speed                <--commands---  buttons, sliders, keys</pre>
+<p>Python sends only <b>numbers</b>: where each body is right now. Everything about the <i>look</i> lives in the browser, written in
+JavaScript with <b>Three.js</b>, the most widely used 3D library for the web. The physics files don't change at all: the same
+<code>Simulation</code>, integrators and NASA data run behind both views. That is the payoff of the rule "physics in
+<code>physics.py</code>/<code>simulation.py</code>, drawing elsewhere" (Section 24).</p>
+
+<h3>A phone line that stays open: the WebSocket</h3>
+<p>A normal web page asks the server for something and gets one answer. A <b>WebSocket</b> is a connection that stays open so either side
+can talk at any time. When the page connects it receives one <b>init</b> message (text in JSON format) describing every body: name, drawn
+size, colour, spin axis, spin period and orbital period. After that, 60 times a second, it receives one <b>binary frame</b>: a plain list
+of 64-bit numbers (the simulated time, the speed, paused or not, then x, y, z of every body and whether it still exists). The browser
+reads those bytes straight into a <code>Float64Array</code>, with no text to parse. For the 81 bodies of Appendix B that is 2.6 KB a frame.</p>
+
+<h3>Threads, and dropping frames instead of queueing them</h3>
+<p><code>web_view.py</code> runs two <b>threads</b> (two things at once in one program). The <i>physics thread</i> runs the same frame loop as
+the classic view (a real sleep, then real time turned into simulated time, then steps). The <i>server thread</i> serves the files and talks
+to the browser. Only the physics thread touches the simulation; commands from the browser wait in a <b>queue</b> and are applied between
+frames, so the simulation never changes in the middle of a step. If the browser is slow, it is sent only the <b>latest</b> frame: a new
+frame replaces an unsent one, so a busy computer skips frames but never falls behind. And the clock only runs while a page is open, so you
+never miss the start date.</p>
+
+<h3>What the browser does each screen refresh</h3>
+<ol>
+  <li>Take the newest frame: move each sphere there, and turn it about its real spin axis by (time ÷ spin period) × 360°.</li>
+  <li>Add trail points: same rules as <code>trails.py</code> (a point every 1/180 of an orbit, the last two orbits kept). WebGL lines are
+  always one pixel wide, so the classic view's "perspective in reverse" width trick isn't needed.</li>
+  <li>Fly the camera: <code>camera.js</code> is <code>camera.py</code> translated line by line, with the same inertia, automatic speed and
+  smooth flights.</li>
+  <li>Place the labels. Zoomed out, dozens of asteroids sit on the same few pixels, and their names made an unreadable blob (found in the
+  first test). Now names take turns by size, Sun and giant planets first, and a name is only shown if it doesn't overlap one already
+  placed. Zoom in and more names appear.</li>
+  <li>Draw. A <b>logarithmic depth buffer</b> keeps things in the right front-to-back order over sizes from 0.012 units (a small moon) to
+  thousands (the whole system), where an ordinary one makes surfaces flicker.</li>
+</ol>
+
+<h3>Lighter, measured</h3>
+<table>
+  <tr><th>The same 81 bodies, 1,770 asteroids simulated, 1 day/s</th><th>Classic view</th><th>Web view, phase 1</th></tr>
+  <tr><td>Python CPU use</td><td>27% of a core</td><td><b>11–12%</b></td></tr>
+  <tr><td>Python memory</td><td>72 MB</td><td><b>60–62 MB</b></td></tr>
+  <tr><td>Data sent to the browser</td><td>a message per changed object, copied by VPython</td><td><b>2.6 KB a frame</b>, sent as is</td></tr>
+  <tr><td>Start-up (from the bodies being loaded to the server ready)</td><td>page ready in ~3 s</td><td>under 1 s</td></tr>
+</table>
+<p>Measured with the asteroids still simulated but not yet drawn in the web view; the classic figures are from Section 17. The simulated
+clock ran at 1.01–1.02 days per real second, as set.</p>
+<h3>Phase 2: the look</h3>
+<p>All of this is in <code>web/looks.js</code>. Positions, sizes and spin axes still come from Python exactly as before; only the
+<i>appearance</i> changed.</p>
+<ul>
+  <li><b>Planet maps.</b> Real surface pictures of the Sun, the eight planets and the Moon (2048 × 1024 pixels each, from Solar System
+  Scope, CC BY 4.0, based on NASA mission images; credited in the sidebar). Venus shows its clouds: its surface is never visible.
+  Like the real sky, each map is <b>lazy</b>: Python downloads it the first time the page asks for it (only for bodies in the scene) and
+  keeps it in <code>data/textures/</code>, 6.1 MB for all twelve. Measured: 12.5 s the first time, 2.4 s from the cache. The
+  "Planet maps" box switches them off (plain colours again).</li>
+  <li><b>Earth turned the right way.</b> With a real map, <i>which</i> side faces the Sun matters, and the classic view never had to care.
+  Astronomers track Earth's turn with <b>sidereal time</b>: the angle from the spring-equinox direction (our x axis, Section 10) to the
+  Greenwich meridian. The standard formula is GMST = 280.46° + 360.9856° × (days since 1 January 2000, noon). It's 360.9856° a day, not 360°,
+  because Earth also moves about 1° along its orbit each day, so it must turn a little more than a full circle to face the Sun again
+  (a <b>sidereal day</b> is 23 h 56 min 4 s). <code>web_view.sidereal_angle()</code> gives the start angle; after that the globe turns
+  with Earth's NASA spin period. Checked: at 00:00 UT on 1 Jan 2026 the Sun is overhead at 179.5° W, 23.0° S (expected 179.2° W, 23.0° S:
+  midnight at Greenwich, the Sun over the Tropic of Capricorn); on 21 Jun at 179.9° W, 23.4° N. In the browser, mid-January, it was
+  overhead at 55.5° W where the clock plus mid-January's <i>equation of time</i> (the Sun runs ~7.5 min slow then) predicts 55.5° W.</li>
+  <li><b>The Moon shows its near side.</b> The Moon is <b>tidally locked</b> (Section 11): it turns once per orbit, so the same face always
+  points at Earth. Its map is turned to face Earth every frame (measured: 0.00° off).</li>
+  <li><b>Earth's night side, clouds and air.</b> Three thin extra shells. City lights (a NASA night picture) appear only where the
+  surface faces away from the Sun, with a soft band at dusk. Clouds float just above the ground. The air glows blue at the rim of the
+  sunlit side, where we look through the most atmosphere along a slanting path. These use three small <b>shaders</b>: programs the graphics
+  card runs for every pixel, in parallel, millions of times a second.</li>
+  <li><b>The Sun's glow.</b> A camera or an eye sees a bright halo around the Sun (light scattered inside the lens). Games often use a
+  full-screen "bloom" effect that reworks every pixel every frame; here it's one flat picture with a soft radial fade that always faces
+  the camera (a <b>sprite</b>): almost free for the graphics card, which suits a lightweight app.</li>
+  <li><b>Saturn's rings</b> are painted from the same NASA table as the classic view (now in <code>scene_scale.SATURN_RINGS</code>,
+  shared): each band's opacity is 1 − e<sup>−τ</sup> from its optical depth τ, so the B ring is nearly solid, the C ring a veil and the
+  Cassini Division a dark gap. They looked surprisingly dark in the first test, so we measured why: on 1 Feb 2026 the Sun is only
+  <b>4.0° below the ring plane</b> (Saturn passed its ring-plane crossing in 2025), so sunlight just grazes the rings' far side, as in
+  real photos taken in 2026. By June 2032 it will be 26.7°. A little extra "exposure" keeps the structure readable meanwhile.</li>
+  <li><b>Fading trails.</b> Every trail point keeps its time stamp, and a shader fades it with its age: bright at the body, dissolving
+  two orbits back, like a comet's tail. With "Full trail history" the old parts stay faintly visible instead.</li>
+</ul>
+<p>Python's share didn't grow: 9% of a core and 60–64 MB in the phase 2 test (everything new runs on the graphics card). The cost moved to
+the graphics card's memory: twelve 2048 × 1024 maps take about 130 MB there, which any graphics chip of the last decade has.</p>
+<h3>Phase 3: the asteroids and the real sky</h3>
+<p><b>The asteroids.</b> The classic view needed a lot of care for its 1,770 dots (Section 28): a sending budget, most-changed first,
+and hiding a swarm while its dots were being resized. In the web view each swarm is <b>one</b> object, a list of positions that the
+graphics card draws in a single step, every frame, with dots a fixed number of pixels wide. Python only has to send the positions:</p>
+<ul>
+  <li>as <b>32-bit numbers</b> (7 significant digits instead of 16: plenty for a dot), which halves the biggest part of the message:
+  31 KB a frame with the belt, 2.6 KB without;</li>
+  <li>at most <b>20 times a second</b> (<code>SWARM_RATE</code>), since a belt asteroid moves a tiny fraction of a pixel per frame;</li>
+  <li><b>not at all</b> while every swarm is hidden.</li>
+</ul>
+<p>The belt and the two trojan clouds (60° ahead of and behind Jupiter) show up straight from NASA's orbits, as in the classic view.</p>
+<p><b>Nothing changed, nothing sent.</b> The camera lives in the browser, so while the simulation is paused nothing on Python's side
+changes at all, and now Python sends nothing: a frame only goes out when the simulated time, the speed or the pause state changed (or a
+page just connected).</p>
+<p><b>The real sky</b> (Part XIII) works the same way as in the classic view: tick "🌌 Real sky (NASA)" and Python runs
+<code>realsky.prepare()</code> in a separate process, reusing <code>data/sky/</code> if it's there (measured: ready in 1.0 s from the
+cache). Then the 9,096 stars go to the browser with colours and sizes worked out by <code>realsky.py</code>'s own rules, and are drawn
+as one set of points by a small shader. NASA's picture had been laid out for VPython's way of wrapping a sphere; Three.js starts its
+wrapping a quarter turn earlier, so the picture is shifted by exactly ¼ (worked out from the two formulas). Checked by sampling the picture
+the way Three.js reads it: galactic centre 169/255, Cygnus 90, the two galactic poles 5 and 7 (the classic view gave 162, 88, 5 and 7).</p>
+<p><b>The overview</b> now frames the eight planets. Framing every body let far-out comets like Hale-Bopp decide, and the inner Solar System
+shrank to a small blob in the middle (found in testing).</p>
+<table>
+  <tr><th>Web view, phase 3, same 81 bodies + 1,770 asteroids, 1 day/s</th><th>Python CPU</th></tr>
+  <tr><td>Belt and trojans shown</td><td>12% of a core (first version, sending them every frame: 17–20%)</td></tr>
+  <tr><td>Every swarm hidden</td><td>8%</td></tr>
+  <tr><td>Real sky on, swarms shown</td><td>11%</td></tr>
+  <tr><td>Paused</td><td><b>0%</b></td></tr>
+</table>
+<p>Python's memory stayed at 60–63 MB. For comparison, the classic view used 27% of a core and 72 MB (Section 17).</p>
+<div class="callout"><span class="callout-title">Three.js is downloaded once</span>
+The library (~700 KB) comes from the jsDelivr CDN the first time and is kept in <code>web/vendor/</code>, which git ignores, like the real sky.
+After that the web view works offline. Its version is pinned (<code>THREE_VERSION</code> in <code>web_view.py</code>), so a new Three.js
+release can never change the app by surprise.</div>
+</section>
+
 <!-- ============================== APPENDICES ============================== -->
 <section class="part">
 <div class="part-label">Appendix A</div>
@@ -1944,6 +2109,21 @@ Private helpers (names starting with "_") are left out.</p>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-03</td><td>The web view, phase 3: the asteroid belt and trojans as dots (one draw call per swarm, sent as 32-bit
+  numbers at most 20 times a second, not at all when hidden), the real sky (stars + NASA's Milky Way, prepared by
+  <code>realsky.prepare</code> in a separate process via the new <code>web_view.run_in_process</code>; picture shifted ¼ turn for Three.js,
+  checked), nothing sent while paused, the overview framed on the planets. Python CPU 12% (0% paused). Section 44 (new "Phase 3" part),
+  Sections 26 and 32 updated.</td></tr>
+  <tr><td>2026-12-03</td><td>The web view, phase 2 (the look): new <code>web/looks.js</code>. Planet maps (Solar System Scope, CC BY 4.0;
+  lazy, cached in <code>data/textures/</code>, "Planet maps" switch); Earth turned by sidereal time (<code>web_view.sidereal_angle</code>,
+  checked against the Sun's real overhead point) with night lights, clouds and air; the Moon's near side faces Earth; the Sun's glow
+  (a sprite, not bloom); Saturn's rings from NASA's table (moved to <code>scene_scale.SATURN_RINGS</code>, shared with <code>rings.py</code>;
+  "Saturn's rings" switch); trails fade with age. Section 44 (new "Phase 2" part), Sections 26 and 32 updated.</td></tr>
+  <tr><td>2026-12-03</td><td>The web view, phase 1: <code>python main.py --viewer web</code> (new <code>VIEWER</code> setting). New
+  <code>web_view.py</code> (physics thread + aiohttp WebSocket server) and <code>web/</code> (Three.js page: bodies, Sun light, trails,
+  labels without pile-ups, the flying camera and the main controls); the drawing scales moved from <code>visualize.py</code> to the new
+  <code>scene_scale.py</code>, shared by both views; <code>main.py</code> imports only the chosen view. Python CPU 27% → 11–12% of a core.
+  New Part XIV (Section 44); Sections 3, 26, 32 and contents updated.</td></tr>
   <tr><td>2026-12-02</td><td>Lighter on the CPU: <code>visualize.run()</code> waits with a real sleep instead of VPython's busy-waiting
   <code>rate(60)</code> (Python CPU 90% → 27% of a core, memory 109 → 72 MB, 36 → 48 frames/s); the asteroid-dot budget is now
   4,500 a second (<code>swarm_view.DOTS_PER_SECOND</code>) instead of 150 a frame. Smaller files: <code>build_docs.py</code> compresses

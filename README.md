@@ -9,7 +9,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**23 Python files · 6,879 lines**, most of them comments explaining the physics for beginners.
+**25 Python files · 7,575 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -100,6 +100,8 @@ flowchart LR
         rings["rings.py"]
         ui_theme["ui_theme.py"]
         mission_view["mission_view.py"]
+        scene_scale["scene_scale.py"]
+        web_view["web_view.py"]
     end
     check_accuracy --> data_sources
     check_accuracy --> integrator
@@ -120,6 +122,7 @@ flowchart LR
     main --> data_sources
     main --> simulation
     main --> visualize
+    main --> web_view
     mission_planner --> body
     mission_planner --> data_sources
     mission_planner --> physics
@@ -135,6 +138,8 @@ flowchart LR
     physics_lab --> simulation
     realsky --> nasa_api
     realsky -.-> NASA
+    rings --> scene_scale
+    scene_scale --> data_sources
     simulation --> body
     simulation --> integrator
     simulation --> physics
@@ -149,10 +154,16 @@ flowchart LR
     visualize --> mission_view
     visualize --> realsky
     visualize --> rings
+    visualize --> scene_scale
     visualize --> starfield
     visualize --> swarm_view
     visualize --> trails
     visualize --> ui_theme
+    web_view --> data_sources
+    web_view --> nasa_api
+    web_view --> physics
+    web_view --> realsky
+    web_view --> scene_scale
     classDef nasa fill:#fdf3e2,stroke:#a3640b
     class NASA nasa
 ```
@@ -234,6 +245,11 @@ SWARMS = [
 
 DT_HOURS = 1.0              # largest time step allowed. Made smaller automatically for fast moons
 DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
+
+# Which 3D view: "vpython" (the classic view, all panels) or "web" (the new
+# Three.js view in web/, being built up in phases). The command line wins:
+#     python main.py --viewer web
+VIEWER = "vpython"
 # ===========================================================================
 ```
 <!-- /AUTO:SETTINGS -->
@@ -251,7 +267,7 @@ DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slid
 | [`experiments.py`](experiments.py) | the "what if?" laboratory. | 300 |
 | [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
-| [`main.py`](main.py) | start the 3D Solar System. | 103 |
+| [`main.py`](main.py) | start the 3D Solar System. | 120 |
 | [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
 | [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
 | [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 444 |
@@ -259,13 +275,15 @@ DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slid
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
 | [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 384 |
-| [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 114 |
+| [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 107 |
+| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 141 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
 | [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
-| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1169 |
+| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1141 |
+| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 573 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself
