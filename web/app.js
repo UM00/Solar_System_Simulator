@@ -95,44 +95,66 @@ function buildScene(init) {
   daysPerSecond = init.daysPerSecond;
   paused = init.paused;
   order = [];
-  const follow = document.getElementById('follow');
-  for (const info of init.bodies) {
-    // pivot: moved to the body's position (holds the non-spinning parts: rings, air, glow).
-    // mesh : the globe itself, turned to its real spin axis and spun (see orient()).
-    const pivot = new THREE.Group();
-    const material = info.star
-      ? new THREE.MeshBasicMaterial({ color: srgb(info.color) })          // a star glows; nothing lights it
-      : new THREE.MeshLambertMaterial({ color: srgb(info.color) });
-    const mesh = new THREE.Mesh(sphereGeometry, material);
-    mesh.scale.setScalar(info.radius);
-    pivot.add(mesh);
-    scene.add(pivot);
-    const axis = new THREE.Vector3(...info.spinAxis);
-    const tilt = new THREE.Quaternion().setFromUnitVectors(UP, axis);   // for the rings: equator plane only
-    const label = document.createElement('div');
-    label.className = 'label' + (info.star ? ' star' : '');
-    label.textContent = info.name;
-    labelLayer.appendChild(label);
-    const body = {
-      info, pivot, mesh, label, axis, ref: new THREE.Vector3(...info.spinRef),
-      plain: material.color.clone(), pos: pivot.position, radius: info.radius, visible: true, layers: [],
-    };
-    bodies.set(info.name, body);
-    order.push(body);
-    if (info.star) pivot.add(sunGlow(info.radius));
-    if (info.rings) {
-      body.rings = saturnRings(info.rings);
-      body.rings.quaternion.copy(tilt);
-      pivot.add(body.rings);
-    }
-    if (info.trailPeriod) trails.add(info.name, info.color, info.trailPeriod);
-    follow.add(new Option(info.name, info.name));
-  }
+  for (const info of init.bodies) addBody(info);
   if (texturesOn) loadMaps();
   // The camera is placed when the first frame of POSITIONS arrives (see frame()):
   // right now every body is still at 0,0,0.
   needsCamera = true;
   syncControls();
+  buildPanels(init);
+}
+
+function addBody(info) {
+  // pivot: moved to the body's position (holds the non-spinning parts: rings, air, glow).
+  // mesh : the globe itself, turned to its real spin axis and spun (see orient()).
+  const pivot = new THREE.Group();
+  const material = info.star
+    ? new THREE.MeshBasicMaterial({ color: srgb(info.color) })          // a star glows; nothing lights it
+    : new THREE.MeshLambertMaterial({ color: srgb(info.color) });
+  const mesh = info.craft ? spacecraft(material) : new THREE.Mesh(sphereGeometry, material);
+  mesh.scale.setScalar(info.radius);
+  pivot.add(mesh);
+  scene.add(pivot);
+  const axis = new THREE.Vector3(...info.spinAxis);
+  const tilt = new THREE.Quaternion().setFromUnitVectors(UP, axis);   // for the rings: equator plane only
+  const label = document.createElement('div');
+  label.className = 'label' + (info.star ? ' star' : '');
+  label.textContent = info.label || info.name;
+  labelLayer.appendChild(label);
+  const body = {
+    info, pivot, mesh, label, axis, ref: new THREE.Vector3(...info.spinRef),
+    plain: material.color.clone(), pos: pivot.position, radius: info.radius, visible: true, layers: [],
+  };
+  bodies.set(info.name, body);
+  order.push(body);
+  labelOrder = null;              // sort the labels again (see placeLabels)
+  if (info.star) pivot.add(sunGlow(info.radius));
+  if (info.rings) {
+    body.rings = saturnRings(info.rings);
+    body.rings.quaternion.copy(tilt);
+    pivot.add(body.rings);
+  }
+  if (info.trailPeriod) trails.add(info.name, info.color, info.trailPeriod);
+  $('follow').add(new Option(info.label || info.name, info.name));
+  return body;
+}
+
+// The Mission planner's spacecraft: a small box with two solar wings and a dish.
+// Not to scale (a real one is a few metres): like the planets, it's drawn big enough to see.
+function spacecraft(material) {
+  const craft = new THREE.Group();
+  material.emissive = new THREE.Color(0.25, 0.25, 0.3);     // a little self-lit, so it shows on the night side too
+  craft.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), material));
+  const wing = new THREE.MeshLambertMaterial({ color: 0x2a4d8f, emissive: 0x0a1630, side: THREE.DoubleSide });
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5), wing);
+    panel.position.x = side * 1.05;
+    craft.add(panel);
+  }
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.25, 24, 1, true), material);
+  dish.position.y = 0.42;
+  craft.add(dish);
+  return craft;
 }
 
 // ---------------------------------------------------------------- planet maps (lazy)
@@ -249,7 +271,8 @@ function applyFrame(buffer) {
   const f = new Float64Array(buffer, 0, FRAME_HEADER + 4 * n);
   if (m) updateSwarms(new Float32Array(buffer, 8 * (FRAME_HEADER + 4 * n), 4 * m), m);
   simTime = f[0]; daysPerSecond = f[1]; paused = f[2] > 0;
-  for (let i = 0; i < n; i++) {
+  // A spacecraft may be added mid-run: never read past the bodies this page knows about.
+  for (let i = 0; i < Math.min(n, order.length); i++) {
     const b = order[i];
     const o = FRAME_HEADER + 3 * i;
     b.pos.set(f[o], f[o + 1], f[o + 2]);
@@ -434,8 +457,10 @@ function updateHud() {
   const now = new Date(startDate.getTime() + simTime * 1000);
   $('hud-date').textContent = now.toISOString().slice(0, 16).replace('T', ' ');
   const state = paused ? '❚❚ Paused' : `▶ ${daysPerSecond.toFixed(2)} days/s`;
-  $('hud-info').innerHTML = state + (following ? ` &nbsp;·&nbsp; following <b>${following}</b>` : '');
+  const name = following && bodies.get(following) ? bodies.get(following).label.textContent : following;
+  $('hud-info').innerHTML = state + (following ? ` &nbsp;·&nbsp; following <b>${name}</b>` : '') + physicsNote;
 }
+let physicsNote = '';      // " · + Einstein", " · integrator: Euler" (from Python's badges message)
 
 $('pause').onclick = () => { paused = !paused; send({ cmd: 'pause', value: paused }); syncControls(); };
 $('speed').oninput = (e) => {
@@ -478,6 +503,99 @@ addEventListener('keydown', (e) => {
 sidebar.addEventListener('change', () => document.activeElement.blur());
 sidebar.addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') e.target.blur(); });
 
+// ---------------------------------------------------------------- the four panels
+// Experiments, Real events, Physics lab, Mission planner. All the physics runs
+// in Python (the same modules as the classic view): each button sends ONE
+// command, and Python answers with messages:
+//   {type:'out', id, html}  -> put a result (or "42%...") in that output box
+//   {type:'exp', ...}       -> the experiment sliders' values
+//   {type:'badges', ...}    -> the coloured boxes under the date
+//   {type:'jump'}           -> the bodies jumped (time travel): clear the trails
+//   {type:'addbody', body}  -> the spacecraft appears
+//   {type:'follow', name}   -> ride along with a body (missions, "Show me")
+function fillSelect(id, labels, values = labels.map((_, i) => i)) {
+  const s = $(id);
+  labels.forEach((label, i) => s.add(new Option(label, values[i])));
+}
+
+let panelsBuilt = false;
+function buildPanels(init) {
+  for (const [id, html] of Object.entries(init.outputs || {})) showOut(id, html);   // results from before a reload
+  showExp(init.exp);
+  if (panelsBuilt) return;
+  panelsBuilt = true;
+  const p = init.panels;
+  fillSelect('preset', p.presets);
+  fillSelect('exp-body', p.expBodies, p.expBodies);
+  fillSelect('event', p.events);
+  fillSelect('integrator', p.integrators.map((x) => x[1]), p.integrators.map((x) => x[0]));
+  fillSelect('trip', p.missions);
+  fillSelect('flyby', p.flybys);
+  $('integrator').value = p.integrator;
+  $('relativity').checked = p.relativity;
+  $('evt-start').textContent = p.startDate;
+}
+
+function showOut(id, html) {
+  const box = $(id);
+  if (box) box.innerHTML = html;     // HTML written by our own Python modules (tables, notes, the porkchop picture)
+}
+
+function showExp(s) {
+  if (!s) return;
+  const busy = document.activeElement;      // don't move a slider the user is dragging
+  $('exp-body').value = s.body;
+  $('mass-text').innerHTML = s.massText;
+  if (busy !== $('exp-mass')) $('exp-mass').value = s.massLog;
+  $('g-text').textContent = s.gText;
+  if (busy !== $('exp-g')) $('exp-g').value = s.gLog;
+  $('preset').value = s.preset;
+}
+
+function showBadges(b) {
+  for (const k of ['exp', 'evt', 'mis']) {
+    const el = $(`badge-${k}`);
+    el.hidden = !b[k];
+    if (el.innerHTML !== b[k]) el.innerHTML = b[k];
+  }
+  showOut('exp-status', b.expStatus);
+  physicsNote = b.physics;
+}
+
+// Experiments
+$('preset').onchange = (e) => { if (e.target.value >= 0) send({ cmd: 'preset', index: Number(e.target.value) }); };
+$('exp-body').onchange = (e) => send({ cmd: 'expbody', name: e.target.value });
+$('exp-mass').oninput = (e) => send({ cmd: 'mass', value: 10 ** Number(e.target.value) });   // -2..3 -> 0.01x..1000x
+$('exp-g').oninput = (e) => send({ cmd: 'g', value: 10 ** Number(e.target.value) });         // -1..1 -> 0.1x..10x
+$('exp-reset').onclick = () => send({ cmd: 'expreset' });
+for (const b of document.querySelectorAll('[data-mass]')) b.onclick = () => send({ cmd: 'mass', value: Number(b.dataset.mass) });
+for (const b of document.querySelectorAll('[data-how]')) b.onclick = () => send({ cmd: 'expspeed', how: b.dataset.how });
+// Real events
+$('predict').onclick = () => send({ cmd: 'predict', index: Number($('event').value) });
+$('showme').onclick = () => send({ cmd: 'showme', index: Number($('event').value) });
+// Physics lab
+$('relativity').onchange = (e) => send({ cmd: 'relativity', value: e.target.checked });
+$('integrator').onchange = (e) => send({ cmd: 'integrator', key: e.target.value });
+for (const b of document.querySelectorAll('[data-lab]')) b.onclick = () => send({ cmd: 'lab', name: b.dataset.lab, out: b.dataset.out });
+// Mission planner
+for (const b of document.querySelectorAll('[data-mission]')) {
+  b.onclick = () => {
+    const what = b.dataset.mission;
+    const index = ['checkflyby', 'replay'].includes(what) ? $('flyby').value : $('trip').value;
+    send({ cmd: 'mission', what, index: Number(index) });
+  };
+}
+// Click a plot (the porkchop) to see it big; click again to close.
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (!t.classList || !t.classList.contains('ss-plot')) return;
+  if (t.classList.contains('zoom')) { t.remove(); return; }
+  const big = t.cloneNode(true);
+  big.classList.add('zoom');
+  big.title = 'Click to close';
+  document.body.appendChild(big);
+});
+
 // ---------------------------------------------------------------- connection
 const socket = new WebSocket(`ws://${location.host}/ws`);
 socket.binaryType = 'arraybuffer';
@@ -486,6 +604,17 @@ socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'init') { buildScene(msg); buildSwarms(msg.swarms); }
     else if (msg.type === 'realsky') realSkyMessage(msg);
+    else if (msg.type === 'out') showOut(msg.id, msg.html);
+    else if (msg.type === 'exp') showExp(msg);
+    else if (msg.type === 'badges') showBadges(msg);
+    else if (msg.type === 'jump') trails.clear();
+    else if (msg.type === 'follow') followBody(msg.name);
+    else if (msg.type === 'addbody') addBody(msg.body);
+    else if (msg.type === 'label' && bodies.get(msg.name)) {
+      const b = bodies.get(msg.name);
+      b.label.textContent = msg.text; b.labelWidth = 0;
+      for (const o of $('follow').options) if (o.value === msg.name) o.text = msg.text;
+    }
   } else {
     latest = e.data;        // an ArrayBuffer; read in applyFrame
   }

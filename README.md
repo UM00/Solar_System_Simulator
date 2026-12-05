@@ -9,7 +9,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**25 Python files · 7,575 lines**, most of them comments explaining the physics for beginners.
+**26 Python files · 8,022 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -102,6 +102,7 @@ flowchart LR
         mission_view["mission_view.py"]
         scene_scale["scene_scale.py"]
         web_view["web_view.py"]
+        menus["menus.py"]
     end
     check_accuracy --> data_sources
     check_accuracy --> integrator
@@ -151,6 +152,7 @@ flowchart LR
     visualize --> events
     visualize --> experiments
     visualize --> integrator
+    visualize --> menus
     visualize --> mission_view
     visualize --> realsky
     visualize --> rings
@@ -159,7 +161,13 @@ flowchart LR
     visualize --> swarm_view
     visualize --> trails
     visualize --> ui_theme
+    web_view --> body
     web_view --> data_sources
+    web_view --> events
+    web_view --> experiments
+    web_view --> integrator
+    web_view --> menus
+    web_view --> mission_view
     web_view --> nasa_api
     web_view --> physics
     web_view --> realsky
@@ -268,6 +276,7 @@ VIEWER = "vpython"
 | [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
 | [`main.py`](main.py) | start the 3D Solar System. | 120 |
+| [`menus.py`](menus.py) | the choices shown in the sidebar menus, shared by both 3D views | 25 |
 | [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
 | [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
 | [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 444 |
@@ -282,8 +291,8 @@ VIEWER = "vpython"
 | [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
-| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1141 |
-| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 573 |
+| [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1130 |
+| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1006 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself

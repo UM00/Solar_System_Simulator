@@ -49,7 +49,7 @@ LAYERS = {
     "NASA data": ["nasa_api", "data_sources", "orbital_elements"],
     "Physics engine": ["body", "physics", "integrator", "simulation", "experiments", "events", "physics_lab", "mission_planner", "gravity_assist"],
     "3D view": ["visualize", "camera", "trails", "starfield", "realsky", "swarm_view", "rings", "ui_theme", "mission_view",
-                "scene_scale", "web_view"],
+                "scene_scale", "web_view", "menus"],
 }
 NASA_MARKERS = {"astroquery", "urllib"}   # imports that mean "talks to NASA"
 NOT_NASA = {"web_view"}                   # uses urllib only to download Three.js, not NASA data

@@ -32,10 +32,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
   border-radius: 10px; border: 1px solid var(--edge); background: var(--glass); color: var(--text); cursor: pointer;
 }
 #sidebar {
-  position: fixed; top: 58px; right: 14px; bottom: 14px; width: 310px; overflow-y: auto; z-index: 2;
+  position: fixed; top: 58px; right: 14px; bottom: 14px; width: 340px; overflow-y: auto; z-index: 2;
   padding: 6px 16px 14px; border-radius: 14px; border: 1px solid var(--edge);
   background: var(--glass); backdrop-filter: blur(10px);
-  transform: translateX(340px); transition: transform 0.25s ease;
+  transform: translateX(370px); transition: transform 0.25s ease;
 }
 #sidebar.open { transform: none; }
 #sidebar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); margin: 14px 0 8px; }
@@ -67,3 +67,43 @@ code { color: var(--accent); }
 }
 
 .note a { color: var(--dim); }
+
+/* ---- phase 4: the four folding panels (colours as in the classic view's ui_theme.py) ---- */
+details.panel { border-top: 1px solid var(--edge); padding: 2px 0 6px; --tint: 255, 179, 71; }
+details.panel.exp { --tint: 240, 162, 58; }
+details.panel.evt { --tint: 79, 209, 197; }
+details.panel.phy { --tint: 183, 148, 246; }
+details.panel.mis { --tint: 252, 129, 129; }
+details.panel summary {
+  cursor: pointer; user-select: none; list-style: none; margin: 12px 0 6px; font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 1.2px; color: rgb(var(--tint));
+}
+details.panel summary::-webkit-details-marker { display: none; }
+details.panel summary::after { content: "  ▸"; }
+details.panel[open] summary::after { content: "  ▾"; }
+details.panel[open] { border-left: 2px solid rgba(var(--tint), 0.6); background: rgba(var(--tint), 0.05);
+                      padding-left: 10px; margin-left: -12px; }
+details.panel > b { display: block; margin: 12px 0 2px; }
+.sub { color: var(--dim); margin-top: 8px; }
+.ss-note { color: var(--dim); font-size: 11.5px; }
+.ss-note a, .out a { color: rgb(var(--tint, 79, 209, 197)); }
+.out { margin: 4px 0 6px; overflow-wrap: break-word; }
+.out:empty { display: none; }
+.ss-evt-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; width: 100%; }
+.ss-evt-table th, .ss-evt-table td { padding: 2px 5px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.ss-evt-table th { color: rgb(var(--tint)); font-weight: 600; }
+img.ss-plot { width: 100%; border-radius: 6px; margin: 6px 0; cursor: zoom-in; }
+/* Click a plot to see it big (a copy on the page: inside the sliding sidebar "fixed" would be trapped). */
+img.ss-plot.zoom { position: fixed; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%);
+                   width: min(92vw, 900px); height: auto; cursor: zoom-out; box-shadow: 0 0 0 100vmax rgba(0,0,0,0.75); }
+.keys { line-height: 1.9; }
+kbd { font-family: Consolas, monospace; font-size: 11px; padding: 0 4px; border-radius: 3px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); }
+
+/* HUD badges */
+.badge { margin-top: 6px; padding: 4px 9px; border-radius: 6px; max-width: 640px; width: fit-content; font-size: 12.5px;
+         text-shadow: none; color: #1b1200; }
+.badge[hidden] { display: none; }
+.badge.exp { background: rgba(240, 162, 58, 0.92); }
+.badge.evt { background: rgba(79, 209, 197, 0.92); color: #001b18; }
+.badge.mis { background: rgba(252, 129, 129, 0.92); color: #1b0000; }

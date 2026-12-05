@@ -83,7 +83,7 @@
   <p>This document explains everything in this project: what each file does, the physics behind every
   line, and why it's built the way it is. It's also a general introduction to how solar system
   simulators work. You should be able to read it start to finish and then build one of your own.</p>
-  <p><b>Built:</b> 2026-12-03 13:21 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>b5f15be</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>78</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>444</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>141</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1141</td></tr><tr><td><code>web_view.py</code></td><td>573</td></tr></table>
+  <p><b>Built:</b> 2026-12-03 14:23 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>b861e88</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>78</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>444</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>141</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1006</td></tr></table>
   <p class="muted" style="font-size:9pt">The source of this PDF is <code>docs/source/guide.html</code>. Rebuild with
   <code>python docs/build_docs.py</code>. Appendix A (code reference) and Appendix B (current settings) are generated
   from the code at build time, so they always match the code.</p>
@@ -1047,13 +1047,18 @@ web view alike. It has no VPython in it on purpose: importing VPython opens a br
 
 <h3><code>web_view.py</code> and the <code>web/</code> folder: the new 3D view</h3>
 <p>Started with <code>python main.py --viewer web</code> (Part XIV). <code>web_view.py</code> runs the physics and a small web server
-that also serves the planet maps and the real sky, and runs long jobs in a separate process (<code>run_in_process</code>)
+that also serves the planet maps and the real sky, runs long jobs in a separate process (<code>run_process</code>), and offers the
+same methods as <code>visualize.py</code> to the mission code, so <code>mission_view.py</code> works in both views
 (<code>aiohttp</code>, already installed with VPython); the browser files in <code>web/</code> do all the drawing with Three.js:
 <code>index.html</code> (the page and its sidebar), <code>style.css</code> (the look), <code>app.js</code> (scene, labels, controls),
 <code>camera.js</code> (the flying camera, ported line by line from <code>camera.py</code>), <code>trails.js</code> (the orbit
 trails, same rules as <code>trails.py</code>, fading with age) and <code>looks.js</code> (planet maps, Earth's night lights, clouds and
 air, the Sun's glow, Saturn's rings). Three.js itself is downloaded once into <code>web/vendor/</code>, the planet maps into
 <code>data/textures/</code>.</p>
+
+<h3><code>menus.py</code>: the sidebar's menu choices</h3>
+<p>The Mars trips, the real flybys and the Physics lab's runs, written out once for both views. They live in their own tiny file so that
+opening a view never loads the mission planner: it is only imported when one of its buttons is clicked.</p>
 
 <h3><code>experiments.py</code>: the "what if?" laboratory</h3>
 <p><code>ExperimentLab</code> changes masses, G and speeds, keeps a snapshot of the real state for "Back to the real Solar System",
@@ -1962,8 +1967,8 @@ package (in <code>requirements.txt</code>) to read them, once.</div>
 message that VPython copies, Section 17). The web view is its replacement, being built in phases. <b>Phase 1</b>: every body, the
 Sun's light, orbit trails, labels, the flying camera and the main controls. <b>Phase 2</b>: the look (real planet maps, Earth's night
 side, clouds and air, the Sun's glow, Saturn's rings, fading trails). <b>Phase 3</b>: the asteroid belt and Jupiter's trojans as
-dots, and the real sky. Still to come (phase 4): the Experiments, Real events, Physics lab and Mission panels; until then they stay in
-the classic view (<code>python main.py</code>).</p>
+dots, and the real sky. <b>Phase 4</b>: the Experiments, Real events, Physics lab and Mission planner panels, so everything the
+classic view (<code>python main.py</code>) can do, the web view can do too. The classic view stays available.</p>
 
 <h2 id="s44">44. A new 3D view in the browser (Three.js)</h2>
 <h3>Splitting the work: a server and a client</h3>
@@ -2084,6 +2089,39 @@ shrank to a small blob in the middle (found in testing).</p>
   <tr><td>Paused</td><td><b>0%</b></td></tr>
 </table>
 <p>Python's memory stayed at 60–63 MB. For comparison, the classic view used 27% of a core and 72 MB (Section 17).</p>
+<h3>Phase 4: the four panels</h3>
+<p>The Experiments, Real events, Physics lab and Mission planner panels all run their physics in Python, in the same modules as the
+classic view (<code>experiments.py</code>, <code>events.py</code>, <code>physics_lab.py</code>, <code>mission_planner.py</code>,
+<code>gravity_assist.py</code>). So phase 4 is mostly <b>plumbing</b>: each button sends one small command, such as
+<code>{"cmd": "preset", "index": 3}</code>, and Python answers with messages the page knows how to show:</p>
+<table>
+  <tr><th>Message from Python</th><th>What the page does</th></tr>
+  <tr><td><code>out</code> (an id and some HTML)</td><td>shows a result, or "Predicting... 42%", in that panel's box</td></tr>
+  <tr><td><code>badges</code></td><td>the coloured boxes under the date: experiment (orange), event (teal), mission (red)</td></tr>
+  <tr><td><code>exp</code></td><td>moves the mass and G sliders to the values Python really used</td></tr>
+  <tr><td><code>jump</code></td><td>the bodies jumped (time travel, or "Back to the real Solar System"): clear the trails</td></tr>
+  <tr><td><code>addbody</code>, <code>follow</code></td><td>the spacecraft appears; the camera rides along with it</td></tr>
+</table>
+<p><b>One mission file, two views.</b> <code>mission_view.py</code> flies the Mars mission and the flyby replays by calling a handful
+of methods on "the view": <code>load_bodies</code> (time travel), <code>place_craft</code>, <code>set_speed</code>, <code>follow</code>,
+<code>_start_job</code>, and a few more. <code>WebView</code> simply has methods with the same names, so the mission code runs unchanged
+in either view. Programmers call this <b>duck typing</b> ("if it walks like a duck and quacks like a duck..."): Python doesn't ask
+<i>what</i> an object is, only whether it has the method being called.</p>
+<p><b>Long jobs in a separate process, one at a time</b>, as in the classic view (Section 36): predicting an eclipse, the porkchop plot
+or a physics-lab race run in another Python process, so the 3D view keeps moving. Only the physics thread may change the simulation,
+so when a job finishes its result waits until the physics thread picks it up between two frames (the same rule as the commands queue).
+Measured: "Mercury: Newton vs Einstein" finished in 6.2 s with Python's main process at 12% of a core while it ran;
+the porkchop plot (60,000 Lambert problems) took 1.3 s.</p>
+<p><b>A spacecraft added mid-flight.</b> When a mission launches, the simulation gets one more body, so every frame has one more set of
+numbers. Python first sends the page an <code>addbody</code> message (the page builds a small box with two solar wings and a dish), then
+the bigger frames. The page also never reads more bodies than it knows about, in case a frame overtakes that message on the way.</p>
+<p><b>Only our own page may press the buttons.</b> Any website you visit could try to open a WebSocket to <code>127.0.0.1</code>, and now
+the buttons start real calculations. Browsers always tell the server which site a connection comes from (the <b>Origin</b>), so
+<code>web_view.py</code> refuses any connection that doesn't come from its own page (tested: answered 403 Forbidden).</p>
+<p>Tested headless, button by button: a classic what-if and "Back to the real Solar System", build-your-own (gravity off, double speed),
+Einstein's correction and RK4 switched on and off (the HUD says so), Mercury's relativity run, Hohmann, the porkchop plot (click to
+enlarge), "Predict" and "Show me" for the total lunar eclipse of 3 March 2026 (our time 1 s from NASA's, gamma off by 0.0002; 0.7 s to compute), "Launch in 3D" to Mars and the Juno flyby replay (the spacecraft labelled "Juno").
+Reloading the page brings every result back. Python CPU: 15% running at the end of the test, 0% paused.</p>
 <div class="callout"><span class="callout-title">Three.js is downloaded once</span>
 The library (~700 KB) comes from the jsDelivr CDN the first time and is kept in <code>web/vendor/</code>, which git ignores, like the real sky.
 After that the web view works offline. Its version is pinned (<code>THREE_VERSION</code> in <code>web_view.py</code>), so a new Three.js
@@ -2174,6 +2212,8 @@ Private helpers (names starting with "_") are left out.</p>
 <h3 class='refmod'>main.py</h3>
 <p class='refsummary'>main.py - start the 3D Solar System.</p>
 <div class='ref'><code class='sig'>main()</code></div>
+<h3 class='refmod'>menus.py</h3>
+<p class='refsummary'>menus.py - the choices shown in the sidebar menus, shared by both 3D views (visualize.py and web_view.py).</p>
 <h3 class='refmod'>mission_planner.py</h3>
 <p class='refsummary'>mission_planner.py - plan a trip from Earth to Mars, then fly it.</p>
 <div class='ref'><code class='sig'>seconds_since_start(date)</code></div>
@@ -2346,12 +2386,21 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>spin_reference(axis)</code><div class='refdoc'>The direction a body's "longitude 0" is measured from: the scene's x axis (the spring equinox) flattened onto the body's equator. For Earth that is exactly the equinox direction, the zero point of sidereal time.</div></div>
 <div class='ref'><code class='sig'>ring_bands(saturn)</code><div class='refdoc'>Saturn's rings (scene_scale.SATURN_RINGS, NASA data) in DRAWN units, for the browser.</div></div>
 <div class='ref'><code class='sig'>real_sky_payload()</code><div class='refdoc'>The 9,096 catalogue stars ready to draw (after realsky.prepare()): screen directions, colours and sizes worked out with realsky's own rules (star colour from temperature, size from brightness), plus the picture's URL.</div></div>
+<div class='ref'><code class='sig'>run_process(module, function, kwargs, on_progress)</code><div class='refdoc'>Run module.function(progress=..., **kwargs) in a SEPARATE PYTHON PROCESS and return its result (the same recipe as visualize._start_process_job).</div></div>
 <div class='ref'><code class='sig'>class WebView</code><div class='refdoc'></div></div>
 <div class='ref'><code class='sig'>WebView.__init__(self, sim, start_date, days_per_second=1.0, rebuild=None)</code><div class='refdoc'>Same arguments as visualize.SolarSystemView, so main.py can use either.</div></div>
 <div class='ref'><code class='sig'>WebView.describe_bodies(self)</code><div class='refdoc'>Everything the browser needs ONCE to build the scene (JSON-friendly).</div></div>
 <div class='ref'><code class='sig'>WebView.init_message(self)</code></div>
+<div class='ref'><code class='sig'>WebView.panel_choices(self)</code><div class='refdoc'>What the four sidebar panels offer (menus), and the live physics switches.</div></div>
 <div class='ref'><code class='sig'>WebView.frame_message(self)</code><div class='refdoc'>One frame as raw bytes, in two parts: 1. 64-bit numbers: [time, days/s, paused, N, M,  x0, y0, z0, x1, ..., alive0, alive1, ...] for the N bodies drawn as spheres; 2. 32-bit numbers: x, y, z of the M belt asteroids, then alive flags. The asteroids use HALF-size numbers (7 significant digits instead of 16): plenty for dots, and it halves the biggest part of the message (1,770 asteroids: 28 KB instead of 57 KB a frame). M = 0 while every swarm is hidden: nothing is sent for them at all.</div></div>
-<div class='ref'><code class='sig'>WebView.run_in_process(self, module, function, kwargs, on_progress, on_done, on_error)</code><div class='refdoc'>Run module.function(progress=..., **kwargs) in a SEPARATE PYTHON PROCESS (the same recipe as visualize._start_process_job: a separate process has its own Python, so a long calculation and the physics never compete). It reports through text lines:  PROGRESS 0.42  and finally  RESULT &lt;json&gt;. A small thread here just reads those lines and calls back.</div></div>
+<div class='ref'><code class='sig'>WebView.load_bodies(self, bodies, t)</code><div class='refdoc'>TIME TRAVEL: put every body where `bodies` says (NASA's positions for another date) and set the clock to t. A spacecraft from an earlier mission isn't in NASA's list, so it is parked (hidden) until needed.</div></div>
+<div class='ref'><code class='sig'>WebView.place_craft(self, craft, label='Spacecraft')</code><div class='refdoc'>Add the spacecraft to the live simulation (or re-use the one from an earlier mission). label: the name shown next to it (e.g. "Juno" in a flyby replay).</div></div>
+<div class='ref'><code class='sig'>WebView.set_speed(self, days_per_second)</code><div class='refdoc'>Change the speed and make sure time runs (the page's slider follows the next frame).</div></div>
+<div class='ref'><code class='sig'>WebView.follow(self, name)</code></div>
+<div class='ref'><code class='sig'>WebView.show_report(self, text)</code></div>
+<div class='ref'><code class='sig'>WebView.show_ga(self, text)</code></div>
+<div class='ref'><code class='sig'>WebView.badges(self)</code><div class='refdoc'>The coloured boxes under the date (as visualize._update_hud), as HTML.</div></div>
+<div class='ref'><code class='sig'>WebView.run_in_process(self, module, function, kwargs, on_progress, on_done, on_error)</code><div class='refdoc'>run_process() on a small background thread, then call on_done(result) or on_error(message) from that thread. Used by the real sky, which runs apart from the panels' one-at-a-time jobs (see _start_job).</div></div>
 <div class='ref'><code class='sig'>WebView.run(self)</code><div class='refdoc'>Start the server, open the browser, and run the physics (Ctrl+C to stop).</div></div>
 </section>
 
@@ -2415,6 +2464,10 @@ VIEWER = "vpython"
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-03</td><td>The web view, phase 4: the Experiments, Real events, Physics lab and Mission planner panels, using the same
+  physics modules (<code>WebView</code> offers the methods <code>mission_view.py</code> calls, so missions run unchanged), results sent
+  as messages, HUD badges, the spacecraft added mid-run, a Flying help section, and connections from other websites refused. New
+  <code>menus.py</code> (menu choices shared by both views). Section 44 (new "Phase 4" part), Section 26 updated.</td></tr>
   <tr><td>2026-12-03</td><td>The web view, phase 3: the asteroid belt and trojans as dots (one draw call per swarm, sent as 32-bit
   numbers at most 20 times a second, not at all when hidden), the real sky (stars + NASA's Milky Way, prepared by
   <code>realsky.prepare</code> in a separate process via the new <code>web_view.run_in_process</code>; picture shifted ¼ turn for Three.js,

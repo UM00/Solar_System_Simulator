@@ -99,14 +99,8 @@ REAL_SKY_GLOW = 1.0          # starting brightness of the Milky Way picture (rea
 CRAFT_NAME = "Spacecraft"    # the body added by the Mission planner (mission_view.py)
 CRAFT_SIZE = 0.015           # the satellite body's width in screen units (it's drawn, not to scale)
 DISH_TURN_DEGREES = 3.0      # re-point the dish at Earth only after Earth's direction moved this much
-# The Mission planner's trips (indices into mission_planner.NASA_2026, from NASA's handbook).
-# Written out here so the sidebar can show them without loading the planner.
-MISSION_CHOICES = [("Type II: 31 Oct 2026 -> 19 Aug 2027 (least energy)", 1),
-                   ("Type I: 14 Nov 2026 -> 9 Aug 2027 (faster)", 0),
-                   ("Type II: 6 Nov 2026 -> 8 Sep 2027 (gentlest arrival)", 2)]
-# Real gravity assists (keys of gravity_assist.FLYBYS), also written out to keep the planner unloaded.
-FLYBY_CHOICES = [("Juno at Earth, 9 Oct 2013", "juno"),
-                 ("New Horizons at Jupiter, 28 Feb 2007", "new-horizons")]
+# The Mission planner's trips, the real flybys and the Physics lab's runs: shared with the web view.
+from menus import FLYBY_CHOICES, LAB_LABELS, MISSION_CHOICES   # noqa: E402
 
 
 def to_scene(p):
@@ -489,12 +483,7 @@ class SolarSystemView:
         self.phy_out_c = wtext(text="")
         sc.append_to_caption("<span id='ss-phy-end'></span>")
 
-    LAB_LABELS = {
-        "mercury_relativity": "Running Sun + Mercury for 10 years, twice...",
-        "mercury_planets": "Running all planets for 30 years...",
-        "integrator_race": "Racing 6 runs for 1 year, then 4 runs for 300 years...",
-        "butterfly": "Running the twins from 2026 to 2036...",
-    }
+    LAB_LABELS = LAB_LABELS     # menus.py
 
     def _run_lab(self, name, out):
         # physics_lab.py is only ever loaded by the separate process (lazy).

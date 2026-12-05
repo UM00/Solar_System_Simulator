@@ -1047,13 +1047,18 @@ web view alike. It has no VPython in it on purpose: importing VPython opens a br
 
 <h3><code>web_view.py</code> and the <code>web/</code> folder: the new 3D view</h3>
 <p>Started with <code>python main.py --viewer web</code> (Part XIV). <code>web_view.py</code> runs the physics and a small web server
-that also serves the planet maps and the real sky, and runs long jobs in a separate process (<code>run_in_process</code>)
+that also serves the planet maps and the real sky, runs long jobs in a separate process (<code>run_process</code>), and offers the
+same methods as <code>visualize.py</code> to the mission code, so <code>mission_view.py</code> works in both views
 (<code>aiohttp</code>, already installed with VPython); the browser files in <code>web/</code> do all the drawing with Three.js:
 <code>index.html</code> (the page and its sidebar), <code>style.css</code> (the look), <code>app.js</code> (scene, labels, controls),
 <code>camera.js</code> (the flying camera, ported line by line from <code>camera.py</code>), <code>trails.js</code> (the orbit
 trails, same rules as <code>trails.py</code>, fading with age) and <code>looks.js</code> (planet maps, Earth's night lights, clouds and
 air, the Sun's glow, Saturn's rings). Three.js itself is downloaded once into <code>web/vendor/</code>, the planet maps into
 <code>data/textures/</code>.</p>
+
+<h3><code>menus.py</code>: the sidebar's menu choices</h3>
+<p>The Mars trips, the real flybys and the Physics lab's runs, written out once for both views. They live in their own tiny file so that
+opening a view never loads the mission planner: it is only imported when one of its buttons is clicked.</p>
 
 <h3><code>experiments.py</code>: the "what if?" laboratory</h3>
 <p><code>ExperimentLab</code> changes masses, G and speeds, keeps a snapshot of the real state for "Back to the real Solar System",
@@ -1962,8 +1967,8 @@ package (in <code>requirements.txt</code>) to read them, once.</div>
 message that VPython copies, Section 17). The web view is its replacement, being built in phases. <b>Phase 1</b>: every body, the
 Sun's light, orbit trails, labels, the flying camera and the main controls. <b>Phase 2</b>: the look (real planet maps, Earth's night
 side, clouds and air, the Sun's glow, Saturn's rings, fading trails). <b>Phase 3</b>: the asteroid belt and Jupiter's trojans as
-dots, and the real sky. Still to come (phase 4): the Experiments, Real events, Physics lab and Mission panels; until then they stay in
-the classic view (<code>python main.py</code>).</p>
+dots, and the real sky. <b>Phase 4</b>: the Experiments, Real events, Physics lab and Mission planner panels, so everything the
+classic view (<code>python main.py</code>) can do, the web view can do too. The classic view stays available.</p>
 
 <h2 id="s44">44. A new 3D view in the browser (Three.js)</h2>
 <h3>Splitting the work: a server and a client</h3>
@@ -2084,6 +2089,39 @@ shrank to a small blob in the middle (found in testing).</p>
   <tr><td>Paused</td><td><b>0%</b></td></tr>
 </table>
 <p>Python's memory stayed at 60–63 MB. For comparison, the classic view used 27% of a core and 72 MB (Section 17).</p>
+<h3>Phase 4: the four panels</h3>
+<p>The Experiments, Real events, Physics lab and Mission planner panels all run their physics in Python, in the same modules as the
+classic view (<code>experiments.py</code>, <code>events.py</code>, <code>physics_lab.py</code>, <code>mission_planner.py</code>,
+<code>gravity_assist.py</code>). So phase 4 is mostly <b>plumbing</b>: each button sends one small command, such as
+<code>{"cmd": "preset", "index": 3}</code>, and Python answers with messages the page knows how to show:</p>
+<table>
+  <tr><th>Message from Python</th><th>What the page does</th></tr>
+  <tr><td><code>out</code> (an id and some HTML)</td><td>shows a result, or "Predicting... 42%", in that panel's box</td></tr>
+  <tr><td><code>badges</code></td><td>the coloured boxes under the date: experiment (orange), event (teal), mission (red)</td></tr>
+  <tr><td><code>exp</code></td><td>moves the mass and G sliders to the values Python really used</td></tr>
+  <tr><td><code>jump</code></td><td>the bodies jumped (time travel, or "Back to the real Solar System"): clear the trails</td></tr>
+  <tr><td><code>addbody</code>, <code>follow</code></td><td>the spacecraft appears; the camera rides along with it</td></tr>
+</table>
+<p><b>One mission file, two views.</b> <code>mission_view.py</code> flies the Mars mission and the flyby replays by calling a handful
+of methods on "the view": <code>load_bodies</code> (time travel), <code>place_craft</code>, <code>set_speed</code>, <code>follow</code>,
+<code>_start_job</code>, and a few more. <code>WebView</code> simply has methods with the same names, so the mission code runs unchanged
+in either view. Programmers call this <b>duck typing</b> ("if it walks like a duck and quacks like a duck..."): Python doesn't ask
+<i>what</i> an object is, only whether it has the method being called.</p>
+<p><b>Long jobs in a separate process, one at a time</b>, as in the classic view (Section 36): predicting an eclipse, the porkchop plot
+or a physics-lab race run in another Python process, so the 3D view keeps moving. Only the physics thread may change the simulation,
+so when a job finishes its result waits until the physics thread picks it up between two frames (the same rule as the commands queue).
+Measured: "Mercury: Newton vs Einstein" finished in 6.2 s with Python's main process at 12% of a core while it ran;
+the porkchop plot (60,000 Lambert problems) took 1.3 s.</p>
+<p><b>A spacecraft added mid-flight.</b> When a mission launches, the simulation gets one more body, so every frame has one more set of
+numbers. Python first sends the page an <code>addbody</code> message (the page builds a small box with two solar wings and a dish), then
+the bigger frames. The page also never reads more bodies than it knows about, in case a frame overtakes that message on the way.</p>
+<p><b>Only our own page may press the buttons.</b> Any website you visit could try to open a WebSocket to <code>127.0.0.1</code>, and now
+the buttons start real calculations. Browsers always tell the server which site a connection comes from (the <b>Origin</b>), so
+<code>web_view.py</code> refuses any connection that doesn't come from its own page (tested: answered 403 Forbidden).</p>
+<p>Tested headless, button by button: a classic what-if and "Back to the real Solar System", build-your-own (gravity off, double speed),
+Einstein's correction and RK4 switched on and off (the HUD says so), Mercury's relativity run, Hohmann, the porkchop plot (click to
+enlarge), "Predict" and "Show me" for the total lunar eclipse of 3 March 2026 (our time 1 s from NASA's, gamma off by 0.0002; 0.7 s to compute), "Launch in 3D" to Mars and the Juno flyby replay (the spacecraft labelled "Juno").
+Reloading the page brings every result back. Python CPU: 15% running at the end of the test, 0% paused.</p>
 <div class="callout"><span class="callout-title">Three.js is downloaded once</span>
 The library (~700 KB) comes from the jsDelivr CDN the first time and is kept in <code>web/vendor/</code>, which git ignores, like the real sky.
 After that the web view works offline. Its version is pinned (<code>THREE_VERSION</code> in <code>web_view.py</code>), so a new Three.js
@@ -2109,6 +2147,10 @@ Private helpers (names starting with "_") are left out.</p>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-03</td><td>The web view, phase 4: the Experiments, Real events, Physics lab and Mission planner panels, using the same
+  physics modules (<code>WebView</code> offers the methods <code>mission_view.py</code> calls, so missions run unchanged), results sent
+  as messages, HUD badges, the spacecraft added mid-run, a Flying help section, and connections from other websites refused. New
+  <code>menus.py</code> (menu choices shared by both views). Section 44 (new "Phase 4" part), Section 26 updated.</td></tr>
   <tr><td>2026-12-03</td><td>The web view, phase 3: the asteroid belt and trojans as dots (one draw call per swarm, sent as 32-bit
   numbers at most 20 times a second, not at all when hidden), the real sky (stars + NASA's Milky Way, prepared by
   <code>realsky.prepare</code> in a separate process via the new <code>web_view.run_in_process</code>; picture shifted ¼ turn for Three.js,

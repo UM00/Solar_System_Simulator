@@ -52,6 +52,16 @@ ever-growing queue and the picture would fall further and further behind.
 So each browser gets only the LATEST frame: a new frame replaces an unsent
 one. A slow browser skips frames but never lags.
 
+THE SIDEBAR PANELS (EXPERIMENTS, EVENTS, PHYSICS LAB, MISSIONS)
+-----------------------------------------------------------------
+They use the SAME physics modules as the classic view (experiments.py,
+events.py, physics_lab.py, mission_planner.py, mission_view.py). This class
+offers the same handful of methods the missions call on visualize.py
+(load_bodies, place_craft, set_speed, follow, _start_job, ...), so
+mission_view.py runs unchanged in either view ("duck typing": anything with
+the right methods will do). Where the classic view writes into a text box,
+this one sends {"type": "out", "id": ..., "html": ...} to the page.
+
 THREE.JS IS DOWNLOADED ONCE
 ---------------------------
 Three.js (the 3D library, ~700 KB) is fetched from the jsDelivr CDN the
@@ -78,7 +88,11 @@ from pathlib import Path
 import numpy as np
 
 import nasa_api
+from body import Body
 from data_sources import DAY
+from experiments import PRESETS, SPEED_CHANGES, ExperimentLab
+from integrator import INTEGRATOR_LABELS, INTEGRATORS
+from menus import FLYBY_CHOICES, LAB_LABELS, MISSION_CHOICES
 from physics import G, orbital_period
 from scene_scale import (DISTANCE_SCALE, RING_ICE_COLOR, SATURN_EQUATORIAL_RADIUS_KM, SATURN_RINGS, ScenePlacer,
                          display_radius, to_screen_axes)
@@ -115,6 +129,10 @@ SWARM_RATE = 20                  # asteroid positions sent at most this many tim
 PORT = 8765                      # the address is http://127.0.0.1:8765 (another free port if taken)
 TRAIL_FALLBACK_PERIOD = 365.25 * DAY
 FRAME_HEADER = 5                 # numbers before the positions: time, days/s, paused, body count, asteroid count
+BADGE_RATE = 10                  # HUD badges (experiment, event, mission) refreshed at most this often a second
+CRAFT_NAME = "Spacecraft"        # the body the Mission planner adds (mission_view.CRAFT)
+CRAFT_TRAIL = 400 * DAY          # its trail shows the last 400 days (a whole trip to Mars)
+BUSY = "<span class='ss-note'>Another calculation is still running; try again when it's done.</span>"
 
 
 def ensure_three(progress=print):
@@ -197,6 +215,38 @@ def real_sky_payload():
             "colors": colors, "sizes": sizes, "picture": "/sky/milkyway.jpg"}
 
 
+def run_process(module, function, kwargs, on_progress):
+    """
+    Run module.function(progress=..., **kwargs) in a SEPARATE PYTHON PROCESS
+    and return its result (the same recipe as visualize._start_process_job).
+
+    WHY A PROCESS? Python lets only one thread run Python code at a time (the
+    "GIL"), so a long calculation in a thread would fight the physics loop for
+    it. A separate process has its own Python, on another CPU core.
+    It reports through text lines:  PROGRESS 0.42  and finally  RESULT <json>.
+    Waiting for those lines doesn't hold the GIL.
+    """
+    code = (f"import json, sys, {module} as m\n"
+            f"r = m.{function}(progress=lambda f: print('PROGRESS', f, flush=True), **json.loads(sys.argv[1]))\n"
+            "print('RESULT' + json.dumps(r), flush=True)\n")
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code, json.dumps(kwargs)], cwd=Path(__file__).parent,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no console window pops up on Windows
+    result, log = None, []
+    for line in proc.stdout:
+        if line.startswith("PROGRESS "):
+            on_progress(float(line.split()[1]))
+        elif line.startswith("RESULT"):
+            result = json.loads(line[len("RESULT"):])
+        else:
+            log.append(line.rstrip())     # warnings, or the error if it fails
+    proc.wait()
+    if result is None:
+        raise RuntimeError(log[-1] if log else f"exit code {proc.returncode}")
+    return result
+
+
 def _free_port(preferred):
     """The preferred port if nothing else is using it, otherwise any free one."""
     for port in (preferred, 0):
@@ -214,7 +264,8 @@ class WebView:
         """Same arguments as visualize.SolarSystemView, so main.py can use either."""
         self.sim = sim
         self.start_date = start_date
-        self.rebuild = rebuild          # (time travel arrives with the Real events panel)
+        self.start = datetime.fromisoformat(start_date)   # mission_view.py reads this
+        self.rebuild = rebuild          # main.py's function: NASA's bodies for another date (time travel)
         self.days_per_second = days_per_second
         self.paused = False
         self.time_debt = 0.0
@@ -240,6 +291,27 @@ class WebView:
         self.sky_state = "off"
         self.sky_message = None         # the stars + picture, sent to each browser once ready
 
+        # The sidebar panels (same state as visualize.py, so mission_view.py works with either view).
+        self.lab = ExperimentLab(sim)   # "what if?" experiments (experiments.py)
+        self.exp_body = sim.bodies[self.drawn[0]].name   # the body "build your own" changes (the Sun first)
+        self.preset = -1                # the chosen classic what-if (-1: none)
+        self._normal_dt = sim.dt
+        self._fine_until = None         # 1-minute steps until this time ("Show me", missions)
+        self.watching = None            # (event, its time) being watched, for the HUD readout
+        self.hold = False               # True while mission control computes a burn: time stands still
+        self.mission = None             # mission_view.Mission or FlybyReplay, if one is flying
+        self.mission_choice = MISSION_CHOICES[0][1]
+        self.flyby_key = FLYBY_CHOICES[0][1]
+        self._job = None                # the one background job (see _start_job)
+        self._pending_travel = None     # NASA's bodies loaded by a "Show me" job, applied on the physics thread
+        self.labels = {}                # name -> text shown (the spacecraft can be "Juno")
+        self.outputs = {}               # panel output id -> its latest HTML (a reloaded page gets them back)
+        self._changes = 0               # bumped when bodies move without the clock moving (see _physics_loop)
+        self._badges = None             # the HUD badges last sent
+        self._badges_at = 0.0
+        # Where each panel shows progress and results: ids of boxes in web/index.html.
+        self.evt_out, self.mis_plan_out, self.mis_out, self.ga_out = "evt-out", "mis-plan-out", "mis-out", "ga-out"
+
         self._loop = None               # the server thread's asyncio loop
         self._clients = {}              # websocket -> {"frame": latest unsent bytes, "ready": asyncio.Event}
         self._texture_locks = {}
@@ -247,37 +319,41 @@ class WebView:
     # ------------------------------------------------------------ the init message
     def describe_bodies(self):
         """Everything the browser needs ONCE to build the scene (JSON-friendly)."""
+        return [self._describe(i) for i in self.drawn]
+
+    def _describe(self, i):
+        """One body's entry of the init message (also sent alone when the spacecraft is added)."""
         sim = self.sim
         star = int(sim.gravity_masses.argmax())   # the Sun
-        out = []
-        for i in self.drawn:
-            b = sim.bodies[i]
-            if b.spin_axis is not None:
-                axis = to_screen_axes(b.spin_axis)
-            else:   # no NASA pole data: lean by the tilt angle, as visualize.py does
-                tilt = math.radians(b.axial_tilt)
-                axis = np.array([0.0, math.cos(tilt), -math.sin(tilt)])
-            axis = axis / np.linalg.norm(axis)
-            textures = TEXTURES.get(b.name, {})
-            out.append({
-                "name": b.name,
-                "radius": display_radius(b),
-                "color": list(b.color),
-                "star": b.radius > 1e8,
-                "parent": b.parent,
-                "textures": {k: f"/textures/{v}" for k, v in textures.items()},
-                "spinAxis": [float(v) for v in axis],
-                "spinRef": [float(v) for v in spin_reference(axis)],
-                # Which way the body is turned at the start (radians from spinRef, eastward).
-                # Known for Earth (sidereal time), so the right side of the globe is in daylight.
-                "spinPhase0": sidereal_angle(datetime.fromisoformat(self.start_date)) if b.name == "Earth" else 0.0,
-                # A tidally locked moon with a map (our Moon) keeps the SAME face toward its planet.
-                "facesParent": bool(b.parent) and "map" in textures,
-                "rotationPeriod": b.rotation_period,         # seconds, or None
-                "trailPeriod": None if i == star else self._trail_period(i, star),
-                "rings": ring_bands(b) if b.name == "Saturn" else None,
-            })
-        return out
+        b = sim.bodies[i]
+        if b.spin_axis is not None:
+            axis = to_screen_axes(b.spin_axis)
+        else:   # no NASA pole data: lean by the tilt angle, as visualize.py does
+            tilt = math.radians(b.axial_tilt)
+            axis = np.array([0.0, math.cos(tilt), -math.sin(tilt)])
+        axis = axis / np.linalg.norm(axis)
+        textures = TEXTURES.get(b.name, {})
+        craft = b.name == CRAFT_NAME
+        return {
+            "name": b.name,
+            "label": self.labels.get(b.name, b.name),
+            "radius": display_radius(b),
+            "color": list(b.color),
+            "star": b.radius > 1e8,
+            "craft": craft,                              # drawn as a little spacecraft, not a globe
+            "parent": b.parent,
+            "textures": {k: f"/textures/{v}" for k, v in textures.items()},
+            "spinAxis": [float(v) for v in axis],
+            "spinRef": [float(v) for v in spin_reference(axis)],
+            # Which way the body is turned at the start (radians from spinRef, eastward).
+            # Known for Earth (sidereal time), so the right side of the globe is in daylight.
+            "spinPhase0": sidereal_angle(self.start) if b.name == "Earth" else 0.0,
+            # A tidally locked moon with a map (our Moon) keeps the SAME face toward its planet.
+            "facesParent": bool(b.parent) and "map" in textures,
+            "rotationPeriod": b.rotation_period,         # seconds, or None
+            "trailPeriod": None if i == star else CRAFT_TRAIL if craft else self._trail_period(i, star),
+            "rings": ring_bands(b) if b.name == "Saturn" else None,
+        }
 
     def _trail_period(self, i, star):
         """Orbital period from Kepler's third law (same rule as trails.py): trails show ~2 orbits."""
@@ -299,7 +375,26 @@ class WebView:
             "swarms": [{"label": g["label"], "color": g["color"], "count": len(g["indices"])}
                        for g in self.swarm_groups],
             "realSky": self.sky_state,
+            "panels": self.panel_choices(),
+            "outputs": self.outputs,
+            "exp": self._exp_state(),
         })
+
+    def panel_choices(self):
+        """What the four sidebar panels offer (menus), and the live physics switches."""
+        import events     # only a short list of titles: the heavy work runs in a separate process
+        current = next(k for k, f in INTEGRATORS.items() if f is self.sim.integrator)
+        return {
+            "presets": [p[0] for p in PRESETS],
+            "expBodies": [self.sim.bodies[i].name for i in self.drawn if self.sim.bodies[i].name != CRAFT_NAME],
+            "events": events.titles(),
+            "integrators": [[k, label] for k, label in INTEGRATOR_LABELS.items()],
+            "integrator": current,
+            "relativity": self.sim.relativity,
+            "missions": [label for label, _ in MISSION_CHOICES],
+            "flybys": [label for label, _ in FLYBY_CHOICES],
+            "startDate": self.start_date,
+        }
 
     def frame_message(self):
         """
@@ -338,9 +433,26 @@ class WebView:
 
     # ------------------------------------------------------------ commands
     def _apply(self, msg):
-        """Run one command from the browser (on the physics thread)."""
+        """Run one command from the browser (on the physics thread). A bad one is reported, never fatal."""
+        try:
+            self._command(msg)
+        except Exception as err:
+            print(f"  Command {msg.get('cmd')!r} failed: {type(err).__name__}: {err}")
+        self._changes += 1          # whatever it changed, send the page a fresh frame
+
+    def _command(self, msg):
         cmd = msg.get("cmd")
-        if cmd == "pause":
+        # Panel commands: the button's name -> the method that does it (below).
+        panel = {
+            "preset": self._choose_preset, "expbody": self._choose_exp_body, "mass": self._set_exp_mass,
+            "expspeed": self._change_exp_speed, "g": self._set_exp_g, "expreset": self._reset_experiment,
+            "predict": self._predict_event, "showme": self._watch_event,
+            "relativity": self._set_relativity, "integrator": self._choose_integrator, "lab": self._run_lab,
+            "mission": self._mission_button,
+        }
+        if cmd in panel:
+            panel[cmd](msg)
+        elif cmd == "pause":
             self.paused = bool(msg.get("value"))
         elif cmd == "speed":
             self.days_per_second = float(min(max(msg.get("value", 1.0), 0.001), 1000.0))
@@ -349,8 +461,332 @@ class WebView:
             self._swarm_force = self.swarms_on      # shown again: send their positions now
         elif cmd == "hello":
             self._swarm_force = True                # a page (re)connected: give it everything once
+            self._badges = None
         elif cmd == "realsky":
             self._start_real_sky()
+
+    # ------------------------------------------------------------ panel output
+    def _show(self, out, html):
+        """Put HTML in one of the page's output boxes (and remember it for pages that connect later)."""
+        if self.outputs.get(out) != html:
+            self.outputs[out] = html
+            self._broadcast(json.dumps({"type": "out", "id": out, "html": html}))
+
+    def _exp_state(self):
+        """The experiment controls' values, so the page's sliders and texts match the physics."""
+        lab, name = self.lab, self.exp_body
+        factor = lab.mass_factor.get(name, 1.0)
+        if lab.is_test[self.sim.index(name)]:
+            mass = "<span class='ss-note'>(massless test particle: its pull is ignored)</span>"
+        elif factor == 0:
+            mass = "gravity OFF"
+        else:
+            mass = f"x{factor:.3g}" + (" (real)" if factor == 1 else "")
+        return {"body": name, "massText": mass, "massLog": math.log10(factor) if factor > 0 else -2,
+                "gLog": math.log10(lab.g_scale), "gText": f"x{lab.g_scale:.3g}" + (" (real)" if lab.g_scale == 1 else ""),
+                "preset": self.preset}
+
+    def _send_exp(self):
+        self._broadcast(json.dumps({"type": "exp", **self._exp_state()}))
+
+    # ------------------------------------------------------------ background jobs
+    def _start_job(self, label, work, out=None, on_done=None):
+        """
+        Run work(job) on a BACKGROUND THREAD (same rules as visualize._start_job):
+        one job at a time; the thread only writes plain values into `job`, and
+        the physics thread (_update_jobs) shows them and calls on_done(result),
+        because only the physics thread may touch the simulation.
+        out: the id of the output box for progress and the result.
+        Returns True if the job started, False if another one was still running.
+        """
+        out = out or self.evt_out
+        if self._job and not self._job["done"]:
+            self._show(out, BUSY)
+            return False
+        job = {"label": label, "progress": 0.0, "result": None, "error": None, "done": False,
+               "out": out, "shown": None, "on_done": on_done}
+
+        def runner():
+            try:
+                job["result"] = work(job)
+            except Exception as exc:          # show the problem in the sidebar, don't crash
+                job["error"] = f"{type(exc).__name__}: {exc}"
+            job["done"] = True
+
+        self._job = job
+        threading.Thread(target=runner, daemon=True).start()
+        return True
+
+    def _start_process_job(self, label, module, function, kwargs, out, on_done=None):
+        """A _start_job whose work is module.function(**kwargs) in a separate process (run_process)."""
+        def work(job):
+            return run_process(module, function, kwargs, lambda f: job.__setitem__("progress", f))
+        return self._start_job(label, work, out, on_done)
+
+    def _update_jobs(self):
+        """Each physics frame: show a job's progress/result, apply a time travel, end a watch (visualize._update_events)."""
+        job = self._job
+        if job and job["done"] and not job["error"] and job["on_done"]:
+            callback, job["on_done"] = job["on_done"], None
+            try:
+                job["result"] = callback(job["result"])     # may start the next job (a mission's next step)
+            except Exception as exc:
+                job["error"] = f"{type(exc).__name__}: {exc}"
+            if self._job is not job:
+                job = None
+        if job and job["error"]:
+            self.hold = False                           # never leave the clock stopped after a failure
+        if job:
+            if job["error"]:
+                status = f"<span class='ss-note'>&#9888; {job['error']}</span>"
+            elif job["done"]:
+                status = job["result"] or "<span class='ss-note'>Arrived: watch the badge top-left.</span>"
+            else:
+                status = f"<span class='ss-note'>{job['label']} {100 * job['progress']:.0f}%</span>"
+            if status != job["shown"]:
+                self._show(job["out"], status)
+                job["shown"] = status
+        if self._pending_travel is not None:
+            travel, self._pending_travel = self._pending_travel, None
+            self._travel(*travel)
+        # Back to normal time steps after the event, or as soon as the speed
+        # goes up (1-minute steps at 10 days/s would be 14,400 steps a second).
+        if self._fine_until is not None and (self.sim.time > self._fine_until or self.days_per_second > 0.2):
+            self.sim.set_dt(self._normal_dt)
+            self._fine_until = None
+            self.watching = None
+
+    def _busy(self):
+        return self._job is not None and not self._job["done"]
+
+    # ------------------------------------------------------------ experiments panel
+    def _choose_preset(self, msg):
+        k = int(msg["index"])
+        if not 0 <= k < len(PRESETS):
+            return
+        self._jump()                              # positions jump back to the real state
+        ok = self.lab.apply_preset(k)
+        self.preset = k
+        self._show("preset-out", f"<span class='ss-note'>{PRESETS[k][1]}</span>" if ok else
+                   "<span class='ss-note'>That body isn't in this simulation (see main.py SETTINGS).</span>")
+        self._send_exp()
+
+    def _choose_exp_body(self, msg):
+        if msg.get("name") in self.sim.names:
+            self.exp_body = msg["name"]
+        self._send_exp()
+
+    def _set_exp_mass(self, msg):
+        factor = min(max(float(msg["value"]), 0.0), 1000.0)    # 0 = gravity off, up to 1000x
+        self.lab.set_mass_factor(self.exp_body, factor)
+        self._send_exp()
+
+    def _change_exp_speed(self, msg):
+        if msg.get("how") in SPEED_CHANGES:
+            self.lab.change_speed(self.exp_body, msg["how"])
+
+    def _set_exp_g(self, msg):
+        self.lab.set_g_scale(min(max(float(msg["value"]), 0.1), 10.0))
+        self._send_exp()
+
+    def _reset_experiment(self, _msg=None):
+        self.lab.reset()
+        self.preset = -1
+        self._jump()
+        self._show("preset-out", "")
+        self._send_exp()
+
+    # ------------------------------------------------------------ real events panel
+    def _event(self, msg):
+        import events
+        k = int(msg.get("index", 0))
+        return events.EVENTS[k] if 0 <= k < len(events.EVENTS) else None
+
+    def _predict_event(self, msg):
+        event = self._event(msg)
+        if event:   # same physics as the live view: Einstein's correction if it's switched on
+            self._start_process_job(f"Predicting: {event['title']}...", "events", "predict_html",
+                                    {"key": event["key"], "start_date": self.start_date,
+                                     "relativity": self.sim.relativity}, self.evt_out)
+
+    def _watch_event(self, msg):
+        import events
+        event = self._event(msg)
+        if not event:
+            return
+        if self.rebuild is None:
+            self._show(self.evt_out, "<span class='ss-note'>Show me needs main.py's rebuild function.</span>")
+            return
+        load_date, t_load, t_play = events.watch_plan(event, self.start_date)
+
+        def work(job):
+            # NASA's positions for EVERY body on that day (downloaded the first
+            # time, then cached). Applied by _update_jobs, on the physics thread.
+            self._pending_travel = (event, self.rebuild(load_date), t_load, t_play)
+            return None
+        self._start_job(f"Loading NASA's positions for {load_date} (first time: ~1 min)...", work, self.evt_out)
+
+    def _travel(self, event, bodies, t_load, t_play):
+        """
+        TIME TRAVEL to just before the event (as visualize._travel):
+        1. every body where NASA says it was at midnight that day;
+        2. 1-minute steps (events.FINE_STEP), so the Moon or the asteroid moves smoothly;
+        3. fast-forward to 3 hours before the event and play in slow motion.
+        """
+        import events
+        self.mission = None                  # a time jump ends a mission
+        self.load_bodies(bodies, t_load)
+        self.sim.set_dt(events.FINE_STEP)
+        self.sim.step(max(0, int((t_play - self.sim.time) // self.sim.dt)))
+        t_event = events.seconds_between(self.start_date, event["time"])
+        self._fine_until = t_event + events.WATCH_LEAD
+        self.watching = (event, t_event)
+        self.set_speed(events.WATCH_DAYS_PER_SECOND)
+        self.follow("Earth")
+
+    # ------------------------------------------------------------ physics lab panel
+    def _set_relativity(self, msg):
+        self.sim.relativity = bool(msg.get("value"))    # experiments always use plain Newton
+
+    def _choose_integrator(self, msg):
+        if msg.get("key") in INTEGRATORS:
+            self.sim.integrator = INTEGRATORS[msg["key"]]
+
+    def _run_lab(self, msg):
+        name, out = msg.get("name"), msg.get("out")
+        if name in LAB_LABELS and out in ("phy-a-out", "phy-b-out", "phy-c-out"):
+            # physics_lab.py is only ever loaded by the separate process (lazy).
+            self._start_process_job(LAB_LABELS[name], "physics_lab", name, {}, out)
+
+    # ------------------------------------------------------------ mission planner panel
+    def _mission_button(self, msg):
+        what = msg.get("what")
+        k = int(msg.get("index", 0))
+        if what in ("testflight", "launch") and 0 <= k < len(MISSION_CHOICES):
+            self.mission_choice = MISSION_CHOICES[k][1]
+        if what in ("checkflyby", "replay") and 0 <= k < len(FLYBY_CHOICES):
+            self.flyby_key = FLYBY_CHOICES[k][1]
+        if what == "hohmann":
+            self._start_process_job("Computing...", "mission_planner", "hohmann_report", {}, self.mis_plan_out)
+        elif what == "porkchop":
+            self._start_process_job("Solving 60,000 Lambert problems...", "mission_planner", "porkchop", {},
+                                    self.mis_plan_out)
+        elif what == "testflight":
+            self._start_process_job("Flying it twice, with and without corrections...", "mission_planner", "fly",
+                                    {"choice": self.mission_choice}, self.mis_out)
+        elif what == "slingshot":
+            self._start_process_job("Computing...", "gravity_assist", "slingshot_report", {}, self.ga_out)
+        elif what == "checkflyby":
+            self._start_process_job("Flying it with and without the planet's pull...", "gravity_assist",
+                                    "check_flyby", {"key": self.flyby_key}, self.ga_out)
+        elif what in ("launch", "replay"):
+            out = self.mis_out if what == "launch" else self.ga_out
+            if self.rebuild is None:
+                self._show(out, "<span class='ss-note'>This needs main.py's rebuild function.</span>")
+            elif self._busy():
+                self._show(out, BUSY)
+            else:
+                import mission_view                       # lazy: loaded on first use only
+                self.mission = (mission_view.Mission(self, self.mission_choice) if what == "launch"
+                                else mission_view.FlybyReplay(self, self.flyby_key))
+                self.mission.start()
+
+    # ------------------------------------------------------------ what mission_view.py calls
+    def _jump(self):
+        """The bodies jumped (time travel, experiment reset): the page clears its trails."""
+        self._changes += 1
+        self._broadcast(json.dumps({"type": "jump"}))
+
+    def load_bodies(self, bodies, t):
+        """
+        TIME TRAVEL: put every body where `bodies` says (NASA's positions for
+        another date) and set the clock to t. A spacecraft from an earlier
+        mission isn't in NASA's list, so it is parked (hidden) until needed.
+        """
+        if self.lab.active:
+            self._reset_experiment()         # a time jump ends any experiment
+        if CRAFT_NAME in self.sim.names and all(b.name != CRAFT_NAME for b in bodies):
+            parked = Body(name=CRAFT_NAME, mass=0.0, position=bodies[0].position + 1e13,
+                          velocity=bodies[0].velocity.copy(), is_test_particle=True)
+            self.sim.load_state(list(bodies) + [parked], t)
+            self.sim.alive[self.sim.index(CRAFT_NAME)] = False
+        else:
+            self.sim.load_state(bodies, t)
+        self.sim.set_dt(self._normal_dt)
+        self._fine_until = None
+        self.watching = None
+        self.time_debt = 0.0
+        self._swarm_force = True             # the belt jumped too
+        self._jump()
+
+    def place_craft(self, craft, label="Spacecraft"):
+        """Add the spacecraft to the live simulation (or re-use the one from an earlier mission).
+        label: the name shown next to it (e.g. "Juno" in a flyby replay)."""
+        sim = self.sim
+        self.labels[CRAFT_NAME] = label
+        if CRAFT_NAME in sim.names:
+            i = sim.index(CRAFT_NAME)
+            sim.positions[i], sim.velocities[i] = craft.position, craft.velocity
+            sim.alive[i] = True
+            self._broadcast(json.dumps({"type": "label", "name": CRAFT_NAME, "text": label}))
+        else:
+            sim.add_body(craft)                    # repacks the arrays (simulation.py); added at the END
+            self.lab = ExperimentLab(sim)          # its arrays must match the new body count
+            self.drawn.append(len(sim.bodies) - 1)
+            self.placer = ScenePlacer(sim, self.drawn)
+            # The page adds it BEFORE the next frame (which now has one more body).
+            self._broadcast(json.dumps({"type": "addbody", "body": self._describe(len(sim.bodies) - 1)}))
+        self._changes += 1
+
+    def set_speed(self, days_per_second):
+        """Change the speed and make sure time runs (the page's slider follows the next frame)."""
+        self.days_per_second = days_per_second
+        self.time_debt = 0.0
+        self.paused = False
+
+    def follow(self, name):
+        self._broadcast(json.dumps({"type": "follow", "name": name}))
+
+    def show_report(self, text):
+        self._show(self.mis_out, text)
+
+    def show_ga(self, text):
+        self._show(self.ga_out, text)
+
+    # ------------------------------------------------------------ HUD badges
+    def badges(self):
+        """The coloured boxes under the date (as visualize._update_hud), as HTML."""
+        out = {"exp": "", "evt": "", "mis": "", "expStatus": "", "physics": ""}
+        if self.sim.relativity:
+            out["physics"] += " &nbsp;·&nbsp; + Einstein"
+        if self.sim.integrator is not INTEGRATORS["verlet"]:
+            name = next(k for k, f in INTEGRATORS.items() if f is self.sim.integrator)
+            out["physics"] += f" &nbsp;·&nbsp; integrator: {INTEGRATOR_LABELS[name].split(' (')[0]}"
+        if self.lab.active:
+            last = f"<br>{self.lab.events[-1]}" if self.lab.events else ""
+            out["exp"] = (f"&#129514; EXPERIMENT, not real data: {self.lab.describe()}"
+                          f" &nbsp;·&nbsp; day {self.lab.days():.0f}{last}")
+        if self.watching:
+            import events
+            event, t_event = self.watching
+            line = events.live_readout(event, self.sim.names, self.sim.positions, self.sim.velocities,
+                                       t_event - self.sim.time)
+            out["evt"] = f"&#128301; {event['title']}<br>{line}"
+        if self.mission:
+            out["mis"] = self.mission.status()
+            happened = "".join(f"<br>&bull; {e}" for e in self.lab.events[-5:])
+            out["expStatus"] = f"<span class='ss-note'><b>Active:</b> {self.lab.describe()}{happened}</span>"
+        return out
+
+    def _send_badges(self):
+        now = time.perf_counter()
+        if now - self._badges_at < 1.0 / BADGE_RATE:
+            return
+        self._badges_at = now
+        badges = self.badges()
+        if badges != self._badges:
+            self._badges = badges
+            self._broadcast(json.dumps({"type": "badges", **badges}))
 
     # ------------------------------------------------------------ the real sky
     def _start_real_sky(self):
@@ -382,34 +818,13 @@ class WebView:
 
     def run_in_process(self, module, function, kwargs, on_progress, on_done, on_error):
         """
-        Run module.function(progress=..., **kwargs) in a SEPARATE PYTHON PROCESS
-        (the same recipe as visualize._start_process_job: a separate process has
-        its own Python, so a long calculation and the physics never compete).
-        It reports through text lines:  PROGRESS 0.42  and finally  RESULT <json>.
-        A small thread here just reads those lines and calls back.
+        run_process() on a small background thread, then call on_done(result)
+        or on_error(message) from that thread. Used by the real sky, which runs
+        apart from the panels' one-at-a-time jobs (see _start_job).
         """
-        code = (f"import json, sys, {module} as m\n"
-                f"r = m.{function}(progress=lambda f: print('PROGRESS', f, flush=True), **json.loads(sys.argv[1]))\n"
-                "print('RESULT' + json.dumps(r), flush=True)\n")
-
         def work():
-            proc = subprocess.Popen(
-                [sys.executable, "-c", code, json.dumps(kwargs)], cwd=Path(__file__).parent,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            result, log = None, []
-            for line in proc.stdout:
-                if line.startswith("PROGRESS "):
-                    on_progress(float(line.split()[1]))
-                elif line.startswith("RESULT"):
-                    result = json.loads(line[len("RESULT"):])
-                else:
-                    log.append(line.rstrip())
-            proc.wait()
             try:
-                if result is None:
-                    raise RuntimeError(log[-1] if log else f"exit code {proc.returncode}")
-                on_done(result)
+                on_done(run_process(module, function, kwargs, on_progress))
             except Exception as err:      # report any failure to the page instead of dying silently
                 on_error(str(err))
 
@@ -441,16 +856,28 @@ class WebView:
                 self._apply(self.commands.get())
             # The clock only runs while a browser is watching, so you never miss
             # the start date (and nothing is computed with the tab closed).
-            if not self.paused and self._clients:
+            # hold: mission control is computing a burn (mission_view.py), time stands still.
+            if not self.paused and not self.hold and self._clients:
                 self.time_debt += self.days_per_second * DAY * real_dt
-                n_steps = int(self.time_debt // self.sim.dt)
-                self.time_debt -= n_steps * self.sim.dt
+                dt = self.sim.dt          # read every frame: "Show me" switches to 1-minute steps
+                n_steps = int(self.time_debt // dt)
+                self.time_debt -= n_steps * dt
                 if n_steps:
-                    self.sim.step(n_steps)
+                    if self.lab.active:   # experiments use adaptive steps + collisions
+                        self.lab.advance(n_steps * dt)
+                    else:
+                        self.sim.step(n_steps)
+            self._update_jobs()
+            if self.mission:
+                self.mission.update()
+            if self._clients:
+                self._send_badges()
             # NOTHING CHANGED, NOTHING SENT: while paused the bodies stand still (the
             # camera lives in the browser), so frames only go out when the simulated
-            # time, the speed or the pause state changed, or a page just connected.
-            state = (self.sim.time, self.days_per_second, self.paused, self.swarms_on, self._swarm_force)
+            # time, the speed or the pause state changed, a command or a time jump
+            # moved something (_changes), or a page just connected.
+            state = (self.sim.time, self.days_per_second, self.paused, self.swarms_on, self._swarm_force,
+                     self._changes)
             if self._clients and (state != self._last_state or self._swarm_force):
                 self._last_state = state
                 data = self.frame_message()
@@ -466,6 +893,12 @@ class WebView:
 
     async def _socket(self, request):
         from aiohttp import WSMsgType, web
+        # Only our own page may connect. Browsers let ANY website open a WebSocket to
+        # 127.0.0.1, but they always say which site it came from ("Origin"), so a
+        # page you happen to visit elsewhere can't press our buttons.
+        origin = request.headers.get("Origin")
+        if origin and origin != f"http://{request.host}":
+            raise web.HTTPForbidden()
         ws = web.WebSocketResponse(heartbeat=20)
         await ws.prepare(request)
         client = {"frame": None, "ready": asyncio.Event()}

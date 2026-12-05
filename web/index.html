@@ -24,6 +24,10 @@
     <div id="hud-date">connecting…</div>
     <div id="hud-info"></div>
     <div id="hud-hint">H or ☰ for controls · W/A/S/D fly · hold left mouse to steer · wheel to glide</div>
+    <!-- Coloured badges, filled by Python's "badges" messages (web_view.badges) -->
+    <div id="badge-exp" class="badge exp" hidden></div>
+    <div id="badge-evt" class="badge evt" hidden></div>
+    <div id="badge-mis" class="badge mis" hidden></div>
   </div>
 
   <button id="menu-button" title="Controls (H)">☰</button>
@@ -71,8 +75,100 @@
       <p id="realsky-status" class="note"></p>
     </section>
 
-    <p class="note">Web view (Three.js) — phase 3. Experiments, events, the physics lab and missions
-      are still in the classic view: <code>python main.py</code>.</p>
+    <!-- The four folding panels. Their menus are filled from the init message (panel_choices);
+         each button sends one command, and results arrive as {"type": "out"} messages. -->
+    <details class="panel exp">
+      <summary>🧪 Experimental simulation</summary>
+      <p class="ss-note">Ask "what if?" While an experiment is on, the simulation no longer matches NASA's data,
+        and a badge in the corner says so.</p>
+      <b>Classic what-ifs</b>
+      <select id="preset"><option value="-1">Pick one...</option></select>
+      <div id="preset-out" class="out"></div>
+      <b>Or build your own</b>
+      <label class="select">Body <select id="exp-body"></select></label>
+      <label class="slider">Mass <span id="mass-text"></span>
+        <input id="exp-mass" type="range" min="-2" max="3" step="0.01" value="0">
+      </label>
+      <div class="row"><button data-mass="0">Gravity off</button><button data-mass="1">Real mass</button></div>
+      <div class="sub">Speed, relative to what it orbits</div>
+      <div class="row">
+        <button data-how="stop">Stop</button><button data-how="half">Half</button>
+        <button data-how="double">Double</button><button data-how="reverse">Reverse</button>
+      </div>
+      <label class="slider">Strength of gravity, G <span id="g-text">x1 (real)</span>
+        <input id="exp-g" type="range" min="-1" max="1" step="0.01" value="0">
+      </label>
+      <div class="row"><button id="exp-reset">↺ Back to the real Solar System</button></div>
+      <div id="exp-status" class="out"></div>
+    </details>
+
+    <details class="panel evt">
+      <summary>🔭 Real events</summary>
+      <p class="ss-note">Can our simulation predict the real sky? <b>Predict</b> runs our physics from NASA's
+        <span id="evt-start"></span> positions to the event and compares with NASA's answer. <b>Show me</b> jumps
+        the 3D view to the event.</p>
+      <select id="event"></select>
+      <div class="row"><button id="predict">Predict</button><button id="showme">Show me</button></div>
+      <div id="evt-out" class="out"></div>
+    </details>
+
+    <details class="panel phy">
+      <summary>🧮 Physics lab</summary>
+      <p class="ss-note">Three experiments about the physics itself. Each button runs its own
+        behind-the-scenes simulation; the view keeps going meanwhile.</p>
+      <b>A. Einstein's relativity</b>
+      <label class="check"><input id="relativity" type="checkbox"> Einstein's correction in the live view</label>
+      <div class="row">
+        <button data-lab="mercury_relativity" data-out="phy-a-out">Mercury: Newton vs Einstein</button>
+        <button data-lab="mercury_planets" data-out="phy-a-out">+ other planets (slower)</button>
+      </div>
+      <div id="phy-a-out" class="out"></div>
+      <b>B. Integrators</b>
+      <label class="select">Live view uses <select id="integrator"></select></label>
+      <p class="ss-note">Try Euler and watch the planets spiral out. Switching back doesn't repair the orbits:
+        restart, or use Real events &gt; Show me.</p>
+      <div class="row"><button data-lab="integrator_race" data-out="phy-b-out">Race the integrators</button></div>
+      <div id="phy-b-out" class="out"></div>
+      <b>C. Chaos: the butterfly test</b>
+      <div class="row"><button data-lab="butterfly" data-out="phy-c-out">Apophis vs Ceres, 1 metre apart</button></div>
+      <div id="phy-c-out" class="out"></div>
+    </details>
+
+    <details class="panel mis">
+      <summary>🚀 Mission planner</summary>
+      <p class="ss-note">Plan a trip to Mars in the 2026 launch window, compare with NASA's mission design
+        handbook, then fly it.</p>
+      <b>1. Plan</b>
+      <div class="row">
+        <button data-mission="hohmann">Hohmann: the textbook trip</button>
+        <button data-mission="porkchop">Porkchop plot</button>
+      </div>
+      <div id="mis-plan-out" class="out"></div>
+      <b>2. Fly</b>
+      <label class="select">Trip <select id="trip"></select></label>
+      <div class="row">
+        <button data-mission="testflight">Test flight (behind the scenes)</button>
+        <button data-mission="launch">Launch in 3D</button>
+      </div>
+      <div id="mis-out" class="out"></div>
+      <b>3. Gravity assists</b>
+      <div class="row"><button data-mission="slingshot">How a slingshot works</button></div>
+      <label class="select">Real flyby <select id="flyby"></select></label>
+      <div class="row">
+        <button data-mission="checkflyby">Check against NASA</button>
+        <button data-mission="replay">Replay in 3D</button>
+      </div>
+      <div id="ga-out" class="out"></div>
+    </details>
+
+    <section>
+      <h2>Flying</h2>
+      <p class="keys"><kbd>W</kbd>/<kbd>S</kbd> forward/back · <kbd>A</kbd>/<kbd>D</kbd> left/right ·
+        <kbd>E</kbd>/<kbd>Q</kbd> up/down · <kbd>Shift</kbd> 5× faster · <kbd>Arrows</kbd> turn ·
+        <kbd>Wheel</kbd> glide · <b>hold left mouse</b> to steer · <kbd>H</kbd> this panel</p>
+      <p class="ss-note">Speed adapts by itself: slow near planets, fast in open space. To watch Earth spin,
+        follow Earth and set time speed below ~1 day/s.</p>
+    </section>
     <p class="note">Planet maps: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System
       Scope</a> (CC BY 4.0), based on NASA mission images. Saturn's rings: NASA Saturnian Rings Fact Sheet.</p>
   </aside>
