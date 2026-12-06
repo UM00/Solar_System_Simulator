@@ -13,13 +13,11 @@
 import * as THREE from 'three';
 import { FlyCamera } from './camera.js';
 import { Trails } from './trails.js';
-import {
-  atmosphere, dotMaterial, loadTexture, nightLights, saturnRings, setAnisotropy, starMaterial, sunGlow,
-} from './looks.js';
+import { SolarBodies, srgb } from './bodies.js';
+import { dotMaterial, loadTexture, setAnisotropy, starMaterial } from './looks.js';
 
 const FRAME_HEADER = 5;          // time, days/s, paused, body count, asteroid count (see web_view.frame_message)
 const DOT_SIZE = 2.2;            // asteroid dot size, pixels
-const DAY = 86400;
 const STAR_COUNT = 3000;
 const SKY_RADIUS = 5e4;          // the star background's distance (screen units)
 
@@ -75,189 +73,35 @@ let simpleStars;
 scene.add(sky);
 
 // ---------------------------------------------------------------- state
-const bodies = new Map();        // name -> {mesh, pivot, pos, radius, visible, info, label}
-let order = [];                  // bodies in the order of the frame's numbers
 let latest = null;               // newest frame (Float64Array)
 let simTime = 0, daysPerSecond = 1, paused = false;
 let startDate = null;
-let labelsOn = true;
 const trails = new Trails(scene);
-const sphereGeometry = new THREE.SphereGeometry(1, 64, 32);
-const labelLayer = document.getElementById('labels');
-
-function srgb(c) { return new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); }
-
-let texturesOn = true;
-const UP = new THREE.Vector3(0, 1, 0);
+// The Sun, planets and moons: built, turned and labelled by bodies.js (shared with the website's demo).
+const solar = new SolarBodies(scene, trails, document.getElementById('labels'), {
+  onAdd: (b) => $('follow').add(new Option(b.info.label || b.info.name, b.info.name)),
+});
+const bodies = solar.bodies;     // name -> body
+const order = solar.order;       // bodies in the order of the frame's numbers
 
 function buildScene(init) {
   startDate = new Date(init.startDate + 'Z');
   daysPerSecond = init.daysPerSecond;
   paused = init.paused;
-  order = [];
-  for (const info of init.bodies) addBody(info);
-  if (texturesOn) loadMaps();
+  for (const info of init.bodies) solar.add(info);
+  // Maps are lazy: Python downloads each one the first time it's asked for (web_view._texture).
+  if (solar.texturesOn) solar.loadMaps();
   // The camera is placed when the first frame of POSITIONS arrives (see frame()):
   // right now every body is still at 0,0,0.
   needsCamera = true;
   syncControls();
   buildPanels(init);
 }
-
-function addBody(info) {
-  // pivot: moved to the body's position (holds the non-spinning parts: rings, air, glow).
-  // mesh : the globe itself, turned to its real spin axis and spun (see orient()).
-  const pivot = new THREE.Group();
-  const material = info.star
-    ? new THREE.MeshBasicMaterial({ color: srgb(info.color) })          // a star glows; nothing lights it
-    : new THREE.MeshLambertMaterial({ color: srgb(info.color) });
-  const mesh = info.craft ? spacecraft(material) : new THREE.Mesh(sphereGeometry, material);
-  mesh.scale.setScalar(info.radius);
-  pivot.add(mesh);
-  scene.add(pivot);
-  const axis = new THREE.Vector3(...info.spinAxis);
-  const tilt = new THREE.Quaternion().setFromUnitVectors(UP, axis);   // for the rings: equator plane only
-  const label = document.createElement('div');
-  label.className = 'label' + (info.star ? ' star' : '');
-  label.textContent = info.label || info.name;
-  labelLayer.appendChild(label);
-  const body = {
-    info, pivot, mesh, label, axis, ref: new THREE.Vector3(...info.spinRef),
-    plain: material.color.clone(), pos: pivot.position, radius: info.radius, visible: true, layers: [],
-  };
-  bodies.set(info.name, body);
-  order.push(body);
-  labelOrder = null;              // sort the labels again (see placeLabels)
-  if (info.star) pivot.add(sunGlow(info.radius));
-  if (info.rings) {
-    body.rings = saturnRings(info.rings);
-    body.rings.quaternion.copy(tilt);
-    pivot.add(body.rings);
-  }
-  if (info.trailPeriod) trails.add(info.name, info.color, info.trailPeriod);
-  $('follow').add(new Option(info.label || info.name, info.name));
-  return body;
-}
-
-// The Mission planner's spacecraft: a small box with two solar wings and a dish.
-// Not to scale (a real one is a few metres): like the planets, it's drawn big enough to see.
-function spacecraft(material) {
-  const craft = new THREE.Group();
-  material.emissive = new THREE.Color(0.25, 0.25, 0.3);     // a little self-lit, so it shows on the night side too
-  craft.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), material));
-  const wing = new THREE.MeshLambertMaterial({ color: 0x2a4d8f, emissive: 0x0a1630, side: THREE.DoubleSide });
-  for (const side of [-1, 1]) {
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5), wing);
-    panel.position.x = side * 1.05;
-    craft.add(panel);
-  }
-  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.25, 24, 1, true), material);
-  dish.position.y = 0.42;
-  craft.add(dish);
-  return craft;
-}
-
-// ---------------------------------------------------------------- planet maps (lazy)
-// Each map is only fetched when the "Planet maps" box is on, and only for
-// bodies that are in the scene. Python downloads it the first time (see
-// web_view._texture). Until it arrives the body keeps its plain colour.
-let mapsRequested = false;
-function loadMaps() {
-  if (mapsRequested) return;
-  mapsRequested = true;
-  for (const b of order) {
-    const t = b.info.textures;
-    if (t.map) {
-      loadTexture(t.map).then((tex) => {
-        b.mapTexture = tex;
-        if (texturesOn) showMap(b, true);
-      }).catch(() => {});
-    }
-    if (t.night) {     // Earth's city lights: a second globe, a hair bigger, added on top
-      loadTexture(t.night).then((tex) => {
-        const night = new THREE.Mesh(sphereGeometry, nightLights(tex));
-        night.scale.setScalar(1.001);
-        b.mesh.add(night);
-        b.night = night; night.visible = texturesOn; b.layers.push(night);
-      }).catch(() => {});
-    }
-    if (t.clouds) {    // clouds: white where the picture is bright, see-through where it is dark
-      loadTexture(t.clouds, false).then((tex) => {
-        const clouds = new THREE.Mesh(sphereGeometry, new THREE.MeshLambertMaterial({
-          color: 0xffffff, alphaMap: tex, transparent: true, depthWrite: false,
-        }));
-        clouds.scale.setScalar(1.008);
-        b.mesh.add(clouds);
-        b.clouds = clouds; clouds.visible = texturesOn; b.layers.push(clouds);
-      }).catch(() => {});
-      // The air: a thin glowing shell, not spinning (child of the pivot).
-      const air = new THREE.Mesh(sphereGeometry, atmosphere());
-      air.scale.setScalar(b.radius * 1.03);
-      b.pivot.add(air);
-      b.air = air; air.visible = texturesOn; b.layers.push(air);
-    }
-  }
-}
-
-function showMap(b, on) {
-  const m = b.mesh.material;
-  if (b.mapTexture) {
-    m.map = on ? b.mapTexture : null;
-    m.color.copy(on ? new THREE.Color(1, 1, 1) : b.plain);
-    m.needsUpdate = true;
-  }
-  for (const layer of b.layers) layer.visible = on;
-}
-
-function setTextures(on) {
-  texturesOn = on;
-  if (on) loadMaps();
-  for (const b of order) showMap(b, on);
-}
-
-// ---------------------------------------------------------------- spin
-// Which way a globe is turned. "Longitude 0" (the middle of its map) points
-// along   ref turned by (phase0 + 360 deg x time / spin period)  about the
-// spin axis, eastward. ref = the spring-equinox direction flattened onto the
-// equator, so for EARTH phase0 = sidereal time (web_view.sidereal_angle) and
-// the right half of the real globe is in daylight. A tidally locked moon with
-// a map (our Moon) instead keeps longitude 0 pointed at its planet: the
-// near side we always see from Earth.
-const basis = new THREE.Matrix4();
-const meridian = new THREE.Vector3(), east = new THREE.Vector3();
-function orient(b) {
-  const info = b.info;
-  const parent = info.facesParent && bodies.get(info.parent);
-  if (parent) {
-    meridian.copy(parent.pos).sub(b.pos);
-    meridian.addScaledVector(b.axis, -meridian.dot(b.axis));     // flatten onto the equator
-    if (meridian.lengthSq() < 1e-20) meridian.copy(b.ref);
-  } else {
-    const angle = info.spinPhase0 + (info.rotationPeriod ? 2 * Math.PI * simTime / info.rotationPeriod : 0);
-    meridian.copy(b.ref).applyAxisAngle(b.axis, angle % (2 * Math.PI));
-  }
-  meridian.normalize();
-  // The globe's own axes: x -> longitude 0, y -> north pole, z = x cross y.
-  east.crossVectors(meridian, b.axis);
-  basis.makeBasis(meridian, b.axis, east);
-  b.mesh.quaternion.setFromRotationMatrix(basis);
-  // Clouds drift slowly over the ground (a gentle extra turn, for life; not real weather).
-  if (b.clouds) b.clouds.rotation.y = (simTime / DAY) * 0.05;
-}
 let needsCamera = false;
 
 function fitHome() {
-  // Overview: back off along a downward-slanted line until every PLANET's orbit
-  // fits. (Fitting every body let far-out comets like Hale-Bopp decide, and the
-  // planets and the belt shrank to a blob in the middle: found in testing.)
-  // Planets = bodies with no parent, not the Sun, at least Mercury's drawn size.
-  const MERCURY = 0.2 * Math.sqrt(2439.7 / 6371);
-  let farthest = 0;
-  for (const b of order) {
-    if (!b.info.parent && !b.info.star && b.radius >= MERCURY * 0.99) farthest = Math.max(farthest, b.pos.length());
-  }
-  if (!farthest) for (const b of order) farthest = Math.max(farthest, b.pos.length());
-  const distance = 1.15 * farthest / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  // Overview: back off along a downward-slanted line until every planet's orbit fits.
+  const distance = solar.homeDistance(camera.fov);
   const dir = new THREE.Vector3(0, -0.5, -1).normalize();
   fly.setHome(dir.clone().multiplyScalar(-distance), new THREE.Vector3());
   fly.jumpHome();
@@ -276,16 +120,11 @@ function applyFrame(buffer) {
     const b = order[i];
     const o = FRAME_HEADER + 3 * i;
     b.pos.set(f[o], f[o + 1], f[o + 2]);
-    const alive = f[FRAME_HEADER + 3 * n + i] > 0;   // experiments can destroy bodies
-    if (alive !== b.visible) { b.visible = alive; b.pivot.visible = alive; }
-    if (b.info.star) sunLight.position.copy(b.pos);
+    solar.setAlive(b, f[FRAME_HEADER + 3 * n + i] > 0);   // experiments can destroy bodies
   }
   // Turn the globes AFTER every position is known (the Moon looks at Earth's new position).
-  for (const b of order) {
-    orient(b);
-    if (b.night) b.night.material.uniforms.sunPos.value.copy(sunLight.position);
-    if (b.air) b.air.material.uniforms.sunPos.value.copy(sunLight.position);
-  }
+  solar.orientAll(simTime);
+  sunLight.position.copy(solar.sunPos);
   trails.update(bodies, simTime);
 }
 
@@ -402,36 +241,6 @@ function showSky() {
   if (realSky) realSky.visible = !!real;
   simpleStars.visible = on && !real;
 }
-// NO PILE-UPS: zoomed out, dozens of asteroids sit on the same few pixels and
-// their names became an unreadable blob. So labels take turns BY SIZE: the
-// Sun, then the biggest planets, then smaller bodies. A name is only shown
-// if its box doesn't overlap a name already placed this frame. Zoom in and
-// the bodies spread apart, so more names fit.
-const tmp = new THREE.Vector3();
-let labelOrder = null;
-function placeLabels() {
-  const w = innerWidth, h = innerHeight;
-  if (!labelOrder) labelOrder = [...order].sort((a, b) => b.radius - a.radius);
-  const placed = [];
-  for (const b of labelOrder) {
-    let show = labelsOn && b.visible;
-    let x = 0, y = 0;
-    if (show) {
-      tmp.copy(b.pos).project(camera);
-      show = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;   // in front of the camera, on screen
-      x = (tmp.x + 1) / 2 * w + 8; y = (1 - tmp.y) / 2 * h - 18;
-    }
-    if (show) {
-      if (!b.labelWidth) b.labelWidth = b.label.offsetWidth || 7 * b.info.name.length;
-      const box = [x, y, x + b.labelWidth, y + 14];
-      show = !placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3]);
-      if (show) placed.push(box);
-    }
-    if (show !== b.labelShown) { b.label.style.display = show ? '' : 'none'; b.labelShown = show; }
-    if (show) b.label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-  }
-}
-
 // ---------------------------------------------------------------- HUD + controls
 const $ = (id) => document.getElementById(id);
 let following = null;
@@ -478,7 +287,7 @@ $('glide').oninput = (e) => { fly.glide = Number(e.target.value); $('glide-text'
 $('trails').onchange = (e) => trails.setVisible(e.target.checked);
 $('history').onchange = (e) => trails.setFullHistory(e.target.checked, simTime);
 $('clear-trails').onclick = () => trails.clear();
-$('labels-on').onchange = (e) => { labelsOn = e.target.checked; };
+$('labels-on').onchange = (e) => { solar.labelsOn = e.target.checked; };
 $('stars').onchange = () => showSky();
 $('realsky').onchange = (e) => {
   realSkyWanted = e.target.checked;
@@ -490,8 +299,8 @@ $('glow').oninput = (e) => {
   $('glow-text').textContent = glow.toFixed(2);
   if (realSky) realSky.glowSphere.material.color.setScalar(glow);
 };
-$('maps').onchange = (e) => setTextures(e.target.checked);
-$('rings').onchange = (e) => { for (const b of order) if (b.rings) b.rings.visible = e.target.checked; };
+$('maps').onchange = (e) => solar.setTextures(e.target.checked);
+$('rings').onchange = (e) => solar.setRings(e.target.checked);
 
 const sidebar = $('sidebar');
 $('menu-button').onclick = () => sidebar.classList.toggle('open');
@@ -609,7 +418,7 @@ socket.onmessage = (e) => {
     else if (msg.type === 'badges') showBadges(msg);
     else if (msg.type === 'jump') trails.clear();
     else if (msg.type === 'follow') followBody(msg.name);
-    else if (msg.type === 'addbody') addBody(msg.body);
+    else if (msg.type === 'addbody') solar.add(msg.body);
     else if (msg.type === 'label' && bodies.get(msg.name)) {
       const b = bodies.get(msg.name);
       b.label.textContent = msg.text; b.labelWidth = 0;
@@ -642,7 +451,7 @@ function frame(now) {
     sky.position.copy(camera.position);
     if (realSky) realSky.stars.material.uniforms.pxPerRad.value =
       renderer.domElement.height / THREE.MathUtils.degToRad(camera.fov);   // star sizes are angles
-    placeLabels();
+    solar.placeLabels(camera, innerWidth, innerHeight);
     updateHud();
   }
   renderer.render(scene, camera);

@@ -33,8 +33,12 @@ const ease = (dt, tau) => (tau > 0 ? 1 - Math.exp(-dt / tau) : 1);
 const wrap = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 
 export class FlyCamera {
-  constructor(camera, element) {
+  // isActive(): whether keys and the wheel steer the camera right now. The app's
+  // camera always listens; the website's demo only after you click into it, so
+  // the wheel still scrolls the page and the arrow keys still work there.
+  constructor(camera, element, { isActive = () => true } = {}) {
     this.camera = camera;
+    this.isActive = isActive;
     this.pos = new THREE.Vector3(0, 0, 10);
     this.yaw = -Math.PI / 2;
     this.pitch = 0;
@@ -55,6 +59,7 @@ export class FlyCamera {
     // Keys: ignore them while typing in a box of the sidebar.
     addEventListener('keydown', (e) => {
       if (e.target.closest && e.target.closest('input, select, textarea')) return;
+      if (!this.isActive()) return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
       if (MOVE_KEYS.has(k) || TURN_KEYS.has(k)) e.preventDefault();
@@ -70,6 +75,7 @@ export class FlyCamera {
       this.pointer.y = 1 - ((e.clientY - r.top) / r.height) * 2;
     });
     element.addEventListener('wheel', (e) => {
+      if (!this.isActive()) return;
       e.preventDefault();
       this.wheel = (e.deltaY < 0 ? 1 : -1) * WHEEL_PULSE;
     }, { passive: false });

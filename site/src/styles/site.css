@@ -1,0 +1,141 @@
+/* The showcase page. One typeface (Archivo, variable width): condensed for the
+   ticking date, wide for headings, normal for reading. Colour carries meaning:
+   orange (sunlight) is OUR result, blue (earthlight) is NASA's / the reference. */
+:root {
+  --ink: #070b16;
+  --ink-2: #0e1426;
+  --sun: #ffb347;
+  --earth: #8fb8ff;
+  --star: #eef2fb;
+  --dust: #9aa6c2;
+  --edge: rgba(143, 184, 255, 0.16);
+  --font: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.375rem;
+  --step-2: 2rem;
+  --step-3: clamp(2.2rem, 4.5vw, 3.4rem);
+  --gutter: clamp(1.25rem, 5vw, 4.5rem);
+}
+
+* { box-sizing: border-box; }
+html { background: var(--ink); color: var(--star); font: 400 var(--step-0)/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+body { margin: 0; }
+a { color: var(--earth); text-underline-offset: 3px; }
+a:hover { color: var(--star); }
+:focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
+h1, h2 { font-stretch: 112%; font-weight: 650; letter-spacing: -0.01em; line-height: 1.12; margin: 0; }
+p { margin: 0; }
+.measure { max-width: 62ch; color: var(--dust); }
+
+/* ------------------------------------------------------------ hero: the live demo */
+.hero { position: relative; height: 100svh; min-height: 560px; overflow: hidden; background: #000; }
+#demo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+body.flying #demo { cursor: crosshair; outline: 2px solid rgba(255, 179, 71, 0.5); outline-offset: -2px; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; font-stretch: 90%; color: #dfe6ff;
+         text-shadow: 0 0 3px #000, 0 0 6px #000; will-change: transform; }
+.label.star { color: var(--sun); }
+
+.hero-text {
+  position: absolute; left: var(--gutter); bottom: clamp(2rem, 7vh, 5rem); max-width: 40rem; pointer-events: none;
+  text-shadow: 0 0 18px rgba(0, 0, 0, 0.9);
+}
+.hero-text .actions { pointer-events: auto; }
+/* The date the recording is showing: the page's one moving piece of type. */
+.date { font-stretch: 62%; font-weight: 800; font-size: clamp(3rem, 11vw, 8.5rem); line-height: 0.86; white-space: nowrap; color: var(--sun);
+        font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.hero h1 { font-size: var(--step-3); margin-top: 0.6rem; max-width: 18ch; }
+.lede { margin-top: 1rem; max-width: 52ch; color: #d3daea; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.6rem; }
+.button {
+  display: inline-block; padding: 0.7rem 1.15rem; border-radius: 999px; border: 1px solid rgba(238, 242, 251, 0.35);
+  color: var(--star); text-decoration: none; font-weight: 550; background: rgba(7, 11, 22, 0.55); backdrop-filter: blur(6px);
+}
+.button:hover { border-color: var(--star); color: var(--star); }
+.button.primary { background: var(--sun); border-color: var(--sun); color: #1a1000; text-shadow: none; }
+.button.primary:hover { background: #ffc46e; color: #1a1000; }
+
+.demo-controls {
+  position: absolute; top: 1rem; right: var(--gutter); display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;
+  justify-content: flex-end; padding: 0.45rem 0.6rem; border-radius: 12px; background: rgba(7, 11, 22, 0.7);
+  border: 1px solid var(--edge); backdrop-filter: blur(8px); font-size: var(--step--1);
+}
+.demo-controls label { display: flex; gap: 0.4rem; align-items: center; color: var(--dust); }
+.demo-controls button, .demo-controls select {
+  font: inherit; color: var(--star); background: var(--ink-2); border: 1px solid var(--edge); border-radius: 8px; padding: 0.3rem 0.6rem;
+}
+.demo-controls button { cursor: pointer; min-width: 4.5rem; }
+.demo-hint { position: absolute; right: var(--gutter); bottom: 1rem; max-width: 30rem; text-align: right; font-size: 0.8rem; color: var(--dust);
+             text-shadow: 0 0 6px #000; pointer-events: none; }
+.demo-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 32rem; text-align: center; color: var(--dust); }
+.demo-status:empty { display: none; }
+
+/* ------------------------------------------------------------ sections */
+main section { padding: clamp(4rem, 10vh, 7rem) var(--gutter); }
+main section + section { border-top: 1px solid var(--edge); }
+section h2 { font-size: var(--step-2); max-width: 26ch; margin-bottom: 1rem; }
+
+/* The headline claim: the accuracy runs as bars, worst to best. */
+.claim h2 { font-size: var(--step-3); max-width: 22ch; }
+.runs { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; gap: 0.9rem; max-width: 60rem; }
+.runs li { display: grid; grid-template-columns: minmax(11rem, 17rem) 1fr; gap: 1rem; align-items: center; }
+.run-label { color: var(--dust); font-size: var(--step--1); }
+.bar { position: relative; height: 2.1rem; }
+.bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--sun); border-radius: 2px;
+               opacity: 0.9; }
+.bar span { position: absolute; left: calc(var(--w) + 0.6rem); top: 50%; transform: translateY(-50%); white-space: nowrap;
+            font-stretch: 75%; font-weight: 700; font-size: var(--step-1); font-variant-numeric: tabular-nums; }
+.runs li:last-child .bar span { color: var(--sun); }
+.scale { margin-top: 1rem; font-size: 0.8rem; color: var(--dust); }
+
+/* Ours vs the reference */
+.key { display: block; margin-top: 0.5rem; }
+.ours { color: var(--sun); }
+.theirs { color: var(--earth); }
+.ledger { width: 100%; max-width: 64rem; margin-top: 2.2rem; border-collapse: collapse; }
+.ledger thead th { text-align: left; font-weight: 500; color: var(--dust); font-size: var(--step--1); padding: 0 1rem 0.6rem 0; }
+.ledger tbody th, .ledger td { padding: 1.1rem 1rem 1.1rem 0; border-top: 1px solid var(--edge); vertical-align: top; }
+.ledger tbody th { text-align: left; font-weight: 550; max-width: 30rem; }
+.ledger .note { display: block; font-weight: 400; color: var(--dust); font-size: var(--step--1); margin-top: 0.2rem; }
+.ledger td { font-stretch: 75%; font-weight: 700; font-size: var(--step-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ledger td.theirs { font-weight: 500; }
+
+/* Screenshots: one big, the rest smaller beside and below it */
+.shots { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.25rem; margin-top: 2rem; max-width: 80rem; }
+.shot { margin: 0; }
+.shot-0 { grid-row: span 2; }
+.shot img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--edge); background: #000; }
+.shot figcaption { margin-top: 0.5rem; font-size: var(--step--1); color: var(--dust); max-width: 60ch; }
+.features { list-style: none; padding: 0; margin: 3rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+            gap: 1.5rem 2.5rem; max-width: 80rem; }
+.features li { color: var(--dust); }
+.features b { display: block; color: var(--star); font-stretch: 105%; margin-bottom: 0.2rem; }
+
+.how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1.5rem 3rem; max-width: 64rem; color: var(--dust); }
+.flow { margin: 2rem 0 0; padding: 1rem 1.2rem; overflow-x: auto; border-left: 3px solid var(--sun); background: var(--ink-2);
+        font: 500 var(--step--1)/1.5 var(--font); color: var(--star); white-space: pre; }
+
+.steps { padding-left: 1.4rem; max-width: 46rem; margin: 1.5rem 0 0; }
+.steps li { padding-left: 0.4rem; margin-bottom: 1.6rem; }
+.steps li::marker { color: var(--sun); font-weight: 700; }
+.steps pre { margin: 0.6rem 0 0; padding: 0.9rem 1.1rem; background: var(--ink-2); border: 1px solid var(--edge); border-radius: 6px;
+             overflow-x: auto; font: 0.9rem/1.55 Consolas, 'Cascadia Mono', monospace; color: var(--star); }
+
+footer { padding: 2.5rem var(--gutter) 3rem; border-top: 1px solid var(--edge); font-size: var(--step--1); color: var(--dust); }
+footer p { max-width: 80ch; }
+
+@media (max-width: 760px) {
+  .shots { grid-template-columns: 1fr; }
+  .shot-0 { grid-row: auto; }
+  .runs li { grid-template-columns: 1fr; gap: 0.3rem; }
+  .demo-hint { display: none; }
+  /* The results table becomes one block per event: the event, then ours and the reference side by side. */
+  .ledger thead { display: none; }
+  .ledger tbody tr { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--edge); padding: 1rem 0; }
+  .ledger tbody th { grid-column: 1 / -1; border: 0; padding: 0 0 0.5rem; }
+  .ledger td { border: 0; padding: 0; font-size: var(--step-1); }
+  .ledger td::before { display: block; font: 400 0.75rem/1.4 var(--font); color: var(--dust); }
+  .ledger td.ours::before { content: "Ours"; }
+  .ledger td.theirs::before { content: "Reference"; }
+}

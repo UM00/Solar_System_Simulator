@@ -1,0 +1,53 @@
+# Publishes the project website (the Astro site in site/) to GitHub Pages.
+# It runs on every push that changes the site, the web view's drawing code
+# (the demo reuses web/*.js), the Python files (the page counts them) or the
+# accuracy results. The demo's recording (site/public/demo/) is made locally
+# with  python record_demo.py  and committed, so no NASA download happens here.
+#
+# One-time setup on GitHub: Settings > Pages > Build and deployment >
+# Source: "GitHub Actions".
+name: Publish website
+
+on:
+  push:
+    branches: [master, main]
+    paths: ["site/**", "web/**", "**.py", "docs/validation.json", ".github/workflows/site.yml"]
+  workflow_dispatch:        # also runnable by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write              # to publish to GitHub Pages
+  id-token: write           # proves to Pages that this workflow is allowed to publish
+
+concurrency:                # one publish at a time; a newer push replaces a waiting one
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Build the site
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

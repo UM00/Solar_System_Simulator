@@ -1,0 +1,205 @@
+---
+// The project's showcase page. Numbers come from real runs:
+//   - the year-long accuracy table from docs/validation.json (written by docs/build_readme.py --validate),
+//   - the other results from the guide (docs/source/guide.html, Sections 11, 36, 37, 40, 44),
+//   - the file and line counts are counted here, at build time.
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/site.css';
+import { readdirSync, readFileSync } from 'node:fs';
+import validation from '../../../docs/validation.json';
+
+const root = new URL('../../../', import.meta.url);
+const pyFiles = readdirSync(root).filter((f) => f.endsWith('.py'));
+const pyLines = pyFiles.reduce((n, f) => n + readFileSync(new URL(f, root), 'utf8').split('\n').length, 0);
+const repo = 'https://github.com/UM00/Solar_System_Simulator';
+const guide = `${repo}/blob/master/docs/Solar_System_Simulator_Guide.pdf`;
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/';
+
+// The accuracy runs, worst to best, as bars on a log scale (1 km .. 10 million km).
+const runs = validation.runs.map((r) => {
+  const km = Number(r.off_by.replace(/[^\d]/g, ''));
+  return { ...r, km, width: Math.max(2, (Math.log10(km) / 7) * 68) };   // 68%: room for the number after the bar
+});
+const best = runs[runs.length - 1];
+
+// Our result against the reference, each from a real run (see the guide sections in "where").
+const ledger = [
+  { what: "Total solar eclipse, 12 August 2026", ours: "+12.7 s", theirs: "NASA's time", note: "Moon's shadow within 3 km of NASA's path, 224 days after the start", where: 'Section 36' },
+  { what: 'Asteroid Apophis passes Earth, 13 April 2029', ours: '38,013 km', theirs: '38,011 km', note: "3.3 years ahead, with Einstein's correction switched on", where: 'Section 36' },
+  { what: "Mercury's orbit turning, per century", ours: '42.8″', theirs: '43.0″', note: "the part only Einstein's relativity explains", where: 'Section 37' },
+  { what: 'Launch energy for Mars, 31 October 2026', ours: '9.13 km²/s²', theirs: '9.14 km²/s²', note: "the launch flown in 3D, against NASA's mission design handbook", where: 'Section 41' },
+  { what: "Earth crosses Saturn's ring plane, 23 March 2025", ours: '0.04°', theirs: '0°', note: 'rings seen edge-on, from NASA pole data', where: 'Section 11' },
+];
+
+const shots = [
+  { src: 'images/earth.jpg', alt: 'Earth with city lights on the night side, clouds and a thin blue atmosphere', caption: "Earth turned to the real time of day, using sidereal time. City lights show only on the night side." },
+  { src: 'images/saturn.jpg', alt: "Saturn with its rings lit at a low angle", caption: "Saturn's rings, painted from NASA's measured optical depths. In 2026 the Sun is only 4° below them." },
+  { src: 'images/mission.jpg', alt: 'A small spacecraft with solar wings on its way to Mars', caption: 'Launch in 3D: the spacecraft leaves Earth for Mars, with correction burns planned on the way.' },
+  { src: 'images/porkchop.png', alt: 'Porkchop plot of launch energy for Earth to Mars trips in 2026', caption: '60,551 Lambert problems: the porkchop plot of every 2026 trip to Mars, solved in 1.3 seconds.' },
+];
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solar System Simulator: real NASA data, real physics</title>
+  <meta name="description" content="An N-body simulation of the Solar System in Python, started from NASA/JPL's measured positions and checked against NASA. Fly through a recorded year in your browser.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23ffb347'/><ellipse cx='50' cy='50' rx='46' ry='14' fill='none' stroke='%239ab' stroke-width='5'/></svg>">
+</head>
+<body>
+  <header class="hero">
+    <canvas id="demo" tabindex="0" aria-label="3D view of the Solar System playing back one simulated year"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+
+    <div class="hero-text">
+      <p class="date" aria-live="off"><time id="date">2026-01-01</time></p>
+      <h1>The Solar System, from NASA's measurements</h1>
+      <p class="lede">A year of the real Solar System, simulated in Python from NASA/JPL's measured positions and played back here.
+        The planets, moons and 1,770 asteroids move under Newton's gravity, nothing scripted.</p>
+      <p class="actions">
+        <a class="button primary" href={repo}>See the code on GitHub</a>
+        <a class="button" href={guide}>Read the guide (PDF)</a>
+      </p>
+    </div>
+
+    <div class="demo-controls" role="group" aria-label="Demo controls">
+      <button id="play" type="button">Pause</button>
+      <label>Speed
+        <select id="speed">
+          <option value="2">2 days/s</option>
+          <option value="6" selected>6 days/s</option>
+          <option value="20">20 days/s</option>
+        </select>
+      </label>
+      <label>Look at
+        <select id="look">
+          <option value="">Overview</option>
+          <option>Earth</option><option>Moon</option><option>Mars</option>
+          <option>Jupiter</option><option>Saturn</option><option>Sun</option>
+        </select>
+      </label>
+    </div>
+    <p class="demo-hint" id="hint">Click the view to fly: W/A/S/D to move, hold the mouse to steer, wheel to glide. Esc to give the page back.</p>
+    <p class="demo-status" id="status" role="status"></p>
+  </header>
+
+  <main>
+    <section class="claim" aria-labelledby="claim-title">
+      <h2 id="claim-title">After a simulated year, Earth is {best.off_by} from where NASA says it is.</h2>
+      <p class="measure">Out of a journey of about 940 million km around the Sun. Each run starts from NASA's positions on
+        1 January 2026, simulates one year, then asks NASA where Earth really was.</p>
+      <ol class="runs">
+        {runs.map((r) => (
+          <li>
+            <span class="run-label">{r.label}</span>
+            <span class="bar" style={`--w:${r.width.toFixed(1)}%`}><span>{r.off_by}</span></span>
+          </li>
+        ))}
+      </ol>
+      <p class="scale">Bar length on a logarithmic scale: each step to the right is ten times farther off.</p>
+    </section>
+
+    <section class="ledger-section" aria-labelledby="ledger-title">
+      <h2 id="ledger-title">Predictions, checked against the real sky</h2>
+      <p class="measure">The same simulation, run forward from 2026, against NASA's catalogues and handbooks.
+        <span class="key"><span class="ours">Orange is ours</span>, <span class="theirs">blue is the reference</span>.</span></p>
+      <table class="ledger">
+        <thead><tr><th scope="col">Event</th><th scope="col">Ours</th><th scope="col">Reference</th></tr></thead>
+        <tbody>
+          {ledger.map((row) => (
+            <tr>
+              <th scope="row">{row.what}<span class="note">{row.note}. Guide {row.where}.</span></th>
+              <td class="ours">{row.ours}</td>
+              <td class="theirs">{row.theirs}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="gallery" aria-labelledby="gallery-title">
+      <h2 id="gallery-title">Inside the app</h2>
+      <div class="shots">
+        {shots.map((s, i) => (
+          <figure class={`shot shot-${i}`}>
+            <img src={base + s.src} alt={s.alt} loading="lazy" decoding="async">
+            <figcaption>{s.caption}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <ul class="features">
+        <li><b>What-if experiments.</b> Halve the Sun's mass, stop Earth in its orbit, turn Jupiter into a small star, and watch what follows.</li>
+        <li><b>Real events.</b> Predict eclipses and the Apophis flyby with our own physics, then jump the 3D view to the moment.</li>
+        <li><b>Physics lab.</b> Newton against Einstein for Mercury, four integrators raced against each other, and the butterfly effect.</li>
+        <li><b>Mission planner.</b> Plan the 2026 trip to Mars, fly it in 3D, and replay real gravity assists by Juno and New Horizons.</li>
+      </ul>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it's built</h2>
+      <div class="how-grid">
+        <p>Python does the physics: velocity Verlet steps over every pair of bodies, with masses taken from NASA's measured
+          GM values. The browser does the drawing with Three.js, fed by a WebSocket at 60 frames a second. Long calculations
+          run in separate processes so the view never stutters.</p>
+        <p>{pyFiles.length} Python files and {pyLines.toLocaleString('en')} lines, most of them comments that explain the
+          physics for a beginner. A guide of more than 40 pages, rebuilt from the code every time it changes, walks through
+          all of it. This page's demo reuses the app's own drawing code.</p>
+      </div>
+      <pre class="flow" aria-label="Data flow">NASA / JPL Horizons  →  Python: Newton's gravity, step by step  →  WebSocket  →  Three.js in the browser</pre>
+    </section>
+
+    <section class="run" aria-labelledby="run-title">
+      <h2 id="run-title">Run it yourself</h2>
+      <ol class="steps">
+        <li><p>Get the code and make a Python 3.13 environment.</p>
+          <pre><code>git clone {repo}.git
+cd Solar_System_Simulator
+py -3.13 -m venv .venv
+.venv\Scripts\Activate.ps1</code></pre></li>
+        <li><p>Install the libraries.</p><pre><code>pip install -r requirements.txt</code></pre></li>
+        <li><p>Start the simulation. It downloads NASA's data the first time, then opens in your browser.</p>
+          <pre><code>python main.py --viewer web</code></pre></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer>
+    <p>Positions and physical data: NASA / JPL Solar System Dynamics (Horizons, Small-Body Database) and NASA NSSDCA fact sheets.
+      Planet maps: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> (CC BY 4.0), based on NASA mission images.
+      Following the book <i>Moving Planets Around</i> by J. Roa, A. S. Hamers, M. X. Cai and N. W. C. Leigh (MIT Press, 2020).
+      3D graphics: <a href="https://threejs.org/">Three.js</a>.</p>
+  </footer>
+
+  <script>
+    import { startDemo } from '../demo/player.js';
+
+    const canvas = document.getElementById('demo');
+    const dateEl = document.getElementById('date');
+    const status = document.getElementById('status');
+    // The demo takes the keyboard and the mouse wheel only after you click it; Esc or clicking elsewhere gives them back.
+    let engaged = false;
+    const engage = (on) => { engaged = on; document.body.classList.toggle('flying', on); };
+    canvas.addEventListener('pointerdown', () => engage(true));
+    addEventListener('pointerdown', (e) => { if (e.target !== canvas) engage(false); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') engage(false); });
+
+    let shown = '';
+    startDemo({
+      canvas, labels: document.getElementById('labels'), base: import.meta.env.BASE_URL.replace(/\/?$/, '/'),
+      isActive: () => engaged,
+      onTime: (d) => { const s = d.toISOString().slice(0, 10); if (s !== shown) { dateEl.textContent = s; dateEl.dateTime = s; shown = s; } },
+    }).then((demo) => {
+      window.__demo = demo;
+      const play = document.getElementById('play');
+      const sync = () => { play.textContent = demo.state.paused ? 'Play' : 'Pause'; };
+      sync();
+      play.onclick = () => { demo.state.paused = !demo.state.paused; sync(); };
+      document.getElementById('speed').onchange = (e) => { demo.state.daysPerSecond = Number(e.target.value); };
+      document.getElementById('look').onchange = (e) => (e.target.value ? demo.follow(e.target.value) : demo.overview());
+    }).catch((err) => {
+      status.textContent = `The 3D demo could not start (${err.message}). Your browser may not support WebGL; the screenshots below show the app.`;
+    });
+  </script>
+</body>
+</html>

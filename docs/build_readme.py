@@ -45,7 +45,7 @@ VALIDATION = ROOT / "docs" / "validation.json"
 # Which layer each file belongs to in the diagram. Files not listed here are
 # still drawn, under "Other", so the diagram never silently misses a file.
 LAYERS = {
-    "Entry points": ["main", "check_accuracy"],
+    "Entry points": ["main", "check_accuracy", "record_demo"],
     "NASA data": ["nasa_api", "data_sources", "orbital_elements"],
     "Physics engine": ["body", "physics", "integrator", "simulation", "experiments", "events", "physics_lab", "mission_planner", "gravity_assist"],
     "3D view": ["visualize", "camera", "trails", "starfield", "realsky", "swarm_view", "rings", "ui_theme", "mission_view",

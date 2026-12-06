@@ -1,0 +1,16 @@
+{
+  "name": "solar-system-simulator-site",
+  "private": true,
+  "type": "module",
+  "description": "The project's showcase website (Astro). See docs/source/guide.html, Section 45.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "astro": "^5.18.2",
+    "three": "0.170.0"
+  }
+}

@@ -6,10 +6,13 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 **Newton's gravity**, and are **checked against where NASA says they really were**. After a simulated year, Earth lands about
 **50–110 km** from its real position, out of a ~940-million-km journey.
 
+**🌐 Website with a 3D demo you can fly through:** [um00.github.io/Solar_System_Simulator](https://um00.github.io/Solar_System_Simulator/)
+(a recorded year of the real simulation, built with Astro from [`site/`](site/)).
+
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**26 Python files · 8,022 lines**, most of them comments explaining the physics for beginners.
+**27 Python files · 8,154 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -73,6 +76,7 @@ flowchart LR
     subgraph layer_Entry_points["Entry points"]
         main["main.py"]
         check_accuracy["check_accuracy.py"]
+        record_demo["record_demo.py"]
     end
     subgraph layer_NASA_data["NASA data"]
         nasa_api["nasa_api.py"]
@@ -139,6 +143,11 @@ flowchart LR
     physics_lab --> simulation
     realsky --> nasa_api
     realsky -.-> NASA
+    record_demo --> data_sources
+    record_demo --> main
+    record_demo --> scene_scale
+    record_demo --> simulation
+    record_demo --> web_view
     rings --> scene_scale
     scene_scale --> data_sources
     simulation --> body
@@ -284,6 +293,7 @@ VIEWER = "vpython"
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
 | [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 384 |
+| [`record_demo.py`](record_demo.py) | record one year of the REAL simulation for the project | 132 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 107 |
 | [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 141 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
@@ -311,4 +321,4 @@ The blocks above marked as generated (statistics, architecture diagram, file tab
 - **NASA NSSDCA fact sheets:** planetary physical data, pole directions and [Saturn's rings](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html).
 - **Book:** *Moving Planets Around: An Introduction to N-Body Simulations Applied to Exoplanetary Systems* by J. Roa, A. S. Hamers, M. X. Cai
   and N. W. C. Leigh (MIT Press, 2020, open access), the course this project follows.
-- **3D graphics:** [VPython](https://vpython.org/).
+- **3D graphics:** [VPython](https://vpython.org/) and [Three.js](https://threejs.org/); website built with [Astro](https://astro.build/).

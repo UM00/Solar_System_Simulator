@@ -83,7 +83,7 @@
   <p>This document explains everything in this project: what each file does, the physics behind every
   line, and why it's built the way it is. It's also a general introduction to how solar system
   simulators work. You should be able to read it start to finish and then build one of your own.</p>
-  <p><b>Built:</b> 2026-12-03 14:23 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>b861e88</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>78</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>444</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>141</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1006</td></tr></table>
+  <p><b>Built:</b> 2026-12-05 15:02 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>e2655b5</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>78</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>444</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>record_demo.py</code></td><td>132</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>141</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1006</td></tr></table>
   <p class="muted" style="font-size:9pt">The source of this PDF is <code>docs/source/guide.html</code>. Rebuild with
   <code>python docs/build_docs.py</code>. Appendix A (code reference) and Appendix B (current settings) are generated
   from the code at build time, so they always match the code.</p>
@@ -151,6 +151,7 @@
     <li class="sub"><a href="#s43">43. NASA's Milky Way and 9,096 real stars</a></li>
     <li class="tpart">Part XIV: The web view</li>
     <li class="sub"><a href="#s44">44. A new 3D view in the browser (Three.js)</a></li>
+    <li class="sub"><a href="#s45">45. The project website (Astro)</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -259,7 +260,8 @@ python main.py                        # 5. open the 3D view in your browser
 python main.py --viewer web           #    ...or the new web view (Part XIV)
 python nasa_api.py                    # 6. try the NASA data module on its own
 python docs/build_docs.py             # 7. rebuild this guide
-python docs/build_readme.py           # 8. refresh README.md (GitHub does this on every push)</pre>
+python docs/build_readme.py           # 8. refresh README.md (GitHub does this on every push)
+python record_demo.py                 # 9. re-record the website's 3D demo (Section 45)</pre>
 <p>What you can change lives in the <b>SETTINGS</b> block at the top of <code>main.py</code> (Appendix B shows its
 current contents): which planets, which moons, which asteroid searches, the time step and the animation speed.</p>
 </section>
@@ -1055,6 +1057,12 @@ same methods as <code>visualize.py</code> to the mission code, so <code>mission_
 trails, same rules as <code>trails.py</code>, fading with age) and <code>looks.js</code> (planet maps, Earth's night lights, clouds and
 air, the Sun's glow, Saturn's rings). Three.js itself is downloaded once into <code>web/vendor/</code>, the planet maps into
 <code>data/textures/</code>.</p>
+
+<h3><code>record_demo.py</code>, <code>web/bodies.js</code> and the <code>site/</code> folder: the website</h3>
+<p><code>record_demo.py</code> runs one simulated year exactly as <code>main.py</code> would and saves where every body is drawn, for
+the website's 3D demo (Section 45). <code>web/bodies.js</code> builds, turns and labels the bodies; both the web view
+(<code>app.js</code>) and the website's demo use it, so they look the same. <code>site/</code> is the Astro project: the page
+(<code>src/pages/index.astro</code>), its look (<code>src/styles/site.css</code>) and the demo player (<code>src/demo/player.js</code>).</p>
 
 <h3><code>menus.py</code>: the sidebar's menu choices</h3>
 <p>The Mars trips, the real flybys and the Physics lab's runs, written out once for both views. They live in their own tiny file so that
@@ -2126,6 +2134,61 @@ Reloading the page brings every result back. Python CPU: 15% running at the end 
 The library (~700 KB) comes from the jsDelivr CDN the first time and is kept in <code>web/vendor/</code>, which git ignores, like the real sky.
 After that the web view works offline. Its version is pinned (<code>THREE_VERSION</code> in <code>web_view.py</code>), so a new Three.js
 release can never change the app by surprise.</div>
+
+<h2 id="s45">45. The project website (Astro)</h2>
+<p>The project has a public website for showing the work: a page anyone can open, with nothing to install. It is built with
+<b>Astro</b>, a tool that turns a few source files into a plain, fast web page (HTML, a stylesheet and one script), and published
+for free by <b>GitHub Pages</b>. It shows the measured results, screenshots, how the project is built, and how to run it. At the
+top is a <b>3D demo</b> you can fly through.</p>
+
+<h3>A recorded year, because a website can't run Python</h3>
+<p>GitHub Pages only hands out files; there is no Python on the other end to run the physics. So the demo is a <b>recording</b>:
+<code>record_demo.py</code> starts from NASA's positions on 1 January 2026, runs the same <code>Simulation</code> as
+<code>main.py</code> (with a time step that divides an hour exactly, so every save lands on the hour), and saves where each body is
+drawn. The website plays that back. Nothing on the page is animated by hand: every position came out of our physics.</p>
+<p><b>Keeping it small.</b> Saving all 81 bodies every hour for a year would be 8.5 MB. But a planet barely moves in an hour, while
+Phobos goes round Mars in under 8 hours. So each body is saved about 20 times per orbit and at least once a day: Earth 365 times,
+Io every 2 hours, Phobos every hour. Only 14 moons need more than one save a day. Between two saves, the browser draws a smooth
+curve through the neighbouring points, a <b>Catmull-Rom spline</b>: it passes exactly through every saved point and bends the way the
+points on either side say the path is bending, so a moon saved 20 times an orbit still moves on a round path, not a polygon. The
+1,770 asteroids move slowly (one orbit in about 4.6 years), so they are saved every 10 days and slide in a straight line in between.
+Measured: the recording takes 18 s and is 1.64 MB; the planet maps, halved to 1024 × 512 for the web, add 0.93 MB.</p>
+
+<h3>One drawing code, two places</h3>
+<p>The demo doesn't have its own planets. The code that builds the globes, maps, rings, labels and spin (<code>web/bodies.js</code>,
+moved out of <code>app.js</code> for this), the flying camera, the trails and the shaders are imported straight from the
+<code>web/</code> folder. The only difference is where the positions come from: a WebSocket in the app, the recording on the website.
+The camera got one small option: on the website it only takes the keyboard and the mouse wheel after you click into the demo, so
+the wheel still scrolls the page. Esc gives them back.</p>
+<p>Two details found by looking at test screenshots: the trails of fast moons looked like polygons, because trail points were added
+once per frame (at 6 days a second, one frame is 2.4 simulated hours), so now a point is added for every simulated hour in between.
+And on a wide screen the picture is shifted a little to the right (<code>setViewOffset</code>: the image moves, not the camera), so the
+headline doesn't cover the planets.</p>
+
+<h3>The numbers on the page are real</h3>
+<p>The year-long accuracy table is read from <code>docs/validation.json</code> (written by
+<code>docs/build_readme.py --validate</code>) each time the site is built, and the file and line counts are counted then too. The other
+results (the 2026 solar eclipse, Apophis in 2029, Mercury, the Mars launch, Saturn's ring plane) are the measured values from
+Sections 11, 36, 37 and 41, each with its section number on the page. The screenshots were taken from the live web view.</p>
+
+<h3>Building and publishing</h3>
+<pre class="code">cd site
+npm install            # once: Astro, Three.js 0.170.0 (same version as the app) and the Archivo font
+npm run dev            # a local preview that reloads as you edit
+npm run build          # the finished site, in site/dist/</pre>
+<p>On every push that changes the site, the web view's drawing code, a Python file or the accuracy results, a GitHub Action
+(<code>.github/workflows/site.yml</code>) builds the site and publishes it at
+<code>https://um00.github.io/Solar_System_Simulator/</code>. It needs one setting, once: on GitHub, Settings &gt; Pages &gt; Source:
+"GitHub Actions". The recording itself is made on your computer (<code>python record_demo.py</code>) and committed, so publishing never
+has to download anything from NASA.</p>
+<table>
+  <tr><th>The built site, measured</th><th></th></tr>
+  <tr><td>Everything (page, script, font, demo recording, maps, screenshots)</td><td>3.7 MB</td></tr>
+  <tr><td>The script (mostly Three.js)</td><td>507 KB, 130 KB compressed as sent</td></tr>
+  <tr><td>Demo ready after opening the page (local test)</td><td>1.2–1.8 s</td></tr>
+</table>
+<p>The page's look: one typeface (Archivo, whose letters can be made narrower or wider) and colours with a meaning, orange for our
+results and blue for NASA's, as in the app. While you read further down, the demo stops drawing, so it costs nothing.</p>
 </section>
 
 <!-- ============================== APPENDICES ============================== -->
@@ -2306,6 +2369,11 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>RealSky.visible(self)</code></div>
 <div class='ref'><code class='sig'>RealSky.visible(self, value)</code></div>
 <div class='ref'><code class='sig'>vector_gray(level)</code></div>
+<h3 class='refmod'>record_demo.py</h3>
+<p class='refsummary'>record_demo.py - record one year of the REAL simulation for the project website's 3D demo (the site/ folder).</p>
+<div class='ref'><code class='sig'>save_every_hours(period)</code><div class='refdoc'>How many hours between two saved positions of a body with this orbital period (seconds).</div></div>
+<div class='ref'><code class='sig'>shrink_maps(textures)</code><div class='refdoc'>Copy the planet maps the demo uses into site/public/textures/, half size (the app keeps full size).</div></div>
+<div class='ref'><code class='sig'>record()</code></div>
 <h3 class='refmod'>rings.py</h3>
 <p class='refsummary'>rings.py - Saturn's rings, drawn from NASA's measured ring data.</p>
 <div class='ref'><code class='sig'>orient(obj, from_axis, to_axis, origin)</code><div class='refdoc'>Rotate obj so that its from_axis points along to_axis (shortest turn).</div></div>
@@ -2464,6 +2532,11 @@ VIEWER = "vpython"
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-05</td><td>The project website (Astro, in <code>site/</code>): a recorded year of the real simulation as a 3D demo
+  (new <code>record_demo.py</code>; each body saved ~20 times an orbit, Catmull-Rom curves between saves; 1.64 MB), the measured results,
+  screenshots and run steps, published by a new GitHub Action to GitHub Pages. The bodies' drawing code moved from <code>app.js</code>
+  into the shared <code>web/bodies.js</code>; the camera can wait for a click before taking keys and the wheel. New Section 45;
+  Sections 3 and 26 and the contents updated.</td></tr>
   <tr><td>2026-12-03</td><td>The web view, phase 4: the Experiments, Real events, Physics lab and Mission planner panels, using the same
   physics modules (<code>WebView</code> offers the methods <code>mission_view.py</code> calls, so missions run unchanged), results sent
   as messages, HUD badges, the spacecraft added mid-run, a Flying help section, and connections from other websites refused. New
