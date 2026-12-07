@@ -118,4 +118,12 @@ export class Trails {
     }
   }
   clear() { for (const tr of this.trails.values()) tr.clear(); }
+  remove(name) {
+    const tr = this.trails.get(name);
+    if (!tr) return;
+    tr.line.removeFromParent();
+    tr.geometry.dispose();
+    tr.material.dispose();
+    this.trails.delete(name);
+  }
 }

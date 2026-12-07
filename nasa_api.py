@@ -17,6 +17,7 @@ over several official JPL services, each with its own format:
   Orbits of thousands of asteroids       SBDB Query API (elements)        JSON
     at once (asteroid belt, trojans)
   Find any object by name                Horizons Lookup API              JSON
+  Planets of other stars                 NASA Exoplanet Archive (TAP)     JSON
 
 This file hides those differences behind plain Python functions:
 
@@ -26,6 +27,7 @@ This file hides those differences behind plain Python functions:
     query_small_bodies(...)           -> asteroids or comets matching a filter
     query_orbital_elements("MBA")     -> orbits of the N biggest main-belt asteroids
     lookup("Halley")                  -> what NASA calls this object, and its IDs
+    exoplanet_system("TRAPPIST-1")    -> the planets of another star (Exoplanet Archive)
 
 The rest of the project never needs to know which website an answer came
 from. This is called an ADAPTER: if NASA changes a format one day, you fix
@@ -420,6 +422,43 @@ def lookup(name, group=None, refresh=False):
     if group:
         params["group"] = group
     return _fetch_json(LOOKUP_API, params, refresh).get("result", [])
+
+
+# ---------------------------------------------------------------------------
+# 5. PLANETS OF OTHER STARS (NASA Exoplanet Archive)
+# ---------------------------------------------------------------------------
+# The Exoplanet Archive (run by NASA at Caltech/IPAC) answers questions written
+# in ADQL, a dialect of SQL, the language of database questions. Its
+# "pscomppars" table has ONE row per confirmed planet: for each number it picks
+# the best published measurement, so there are fewer gaps than in any one paper.
+EXOPLANET_API = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync"
+_EXOPLANET_COLUMNS = [
+    "hostname", "pl_name", "pl_letter",
+    "pl_orbper",     # orbital period, days (from transits: known to a few seconds)
+    "pl_orbsmax",    # semi-major axis, AU
+    "pl_orbeccen",   # eccentricity
+    "pl_orblper",    # argument of periastron, degrees (where the orbit's closest point is)
+    "pl_tranmid",    # a moment the planet passed in front of its star (Julian Day)
+    "pl_bmasse",     # mass in Earth masses ("best" mass: measured, or estimated from size)
+    "pl_rade",       # radius in Earth radii
+    "pl_eqt",        # equilibrium temperature, kelvin (how warm starlight alone makes it)
+    "st_mass", "st_rad", "st_teff",   # the star: mass and radius in Suns, surface temperature (K)
+    "sy_dist",       # distance from us, parsecs (1 pc = 3.26 light-years)
+    "disc_year", "discoverymethod",
+]
+
+
+def exoplanet_system(hostname, refresh=False):
+    """
+    Every confirmed planet of one star, nearest the star first:
+        exoplanet_system("TRAPPIST-1") -> 7 rows, one per planet (b ... h)
+    Each row is a dict with the columns listed above; a number NASA doesn't
+    have is None.
+    """
+    safe = hostname.replace("'", "''")      # a quote inside the name must be doubled in ADQL
+    query = (f"select {','.join(_EXOPLANET_COLUMNS)} from pscomppars "
+             f"where hostname = '{safe}' order by pl_orbper")
+    return _fetch_json(EXOPLANET_API, {"query": query, "format": "json"}, refresh)
 
 
 # ---------------------------------------------------------------------------

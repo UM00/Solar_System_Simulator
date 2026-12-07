@@ -57,7 +57,8 @@ export class SolarBodies {
     this.bodies.set(info.name, body);
     this.order.push(body);
     this.labelOrder = null;              // sort the labels again (see placeLabels)
-    if (info.star) pivot.add(sunGlow(info.radius));
+    // Our Sun has its own picture; another star's glow takes the star's colour.
+    if (info.star) pivot.add(sunGlow(info.radius, info.textures.map ? null : srgb(info.color)));
     if (info.rings) {
       body.rings = saturnRings(info.rings);
       body.rings.quaternion.copy(tilt);
@@ -66,6 +67,21 @@ export class SolarBodies {
     if (info.trailPeriod) this.trails.add(info.name, info.color, info.trailPeriod);
     this.onAdd(body);
     return body;
+  }
+
+  // Remove every body (the web view is switching to another star system).
+  // The lists are emptied IN PLACE: app.js holds on to this.bodies and this.order.
+  clear() {
+    for (const b of this.order) {
+      this.scene.remove(b.pivot);
+      b.label.remove();
+      b.mesh.material.dispose();
+      this.trails.remove(b.info.name);
+    }
+    this.bodies.clear();
+    this.order.length = 0;
+    this.labelOrder = null;
+    this.mapsRequested = false;          // the next bodies' maps still have to be fetched
   }
 
   // ---------------------------------------------------------------- planet maps (lazy)

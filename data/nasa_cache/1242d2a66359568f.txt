@@ -1,0 +1,19 @@
+[
+{"hostname": "51 Peg",
+"pl_name": "51 Peg b",
+"pl_letter": "b",
+"pl_orbper": 4.23079660000,
+"pl_orbsmax": 0.0520000000,
+"pl_orbeccen": 0.006300,
+"pl_orblper": 0.0000,
+"pl_tranmid": 2456326.93230000,
+"pl_bmasse": 193.87532827,
+"pl_rade": 14.10000000,
+"pl_eqt": 1328.93,
+"st_mass": 1.070000,
+"st_rad": 1.190000,
+"st_teff": 5761.00,
+"sy_dist": 15.46140000,
+"disc_year": 1995,
+"discoverymethod": "Radial Velocity"}
+]

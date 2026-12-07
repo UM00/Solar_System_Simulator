@@ -9,7 +9,8 @@ orbit were a 10 m wide circle, Earth would be a 0.4 mm speck and the Sun
 a 9 cm ball. You'd see nothing. Every planetarium app cheats, and so do we.
 But we cheat ONLY when drawing:
 
-    - distances : shrunk by one fixed factor (1 AU = 10 screen units)
+    - distances : shrunk by one fixed factor (1 AU = 10 screen units;
+                  another star's tighter system is zoomed in, see exoplanets.py)
     - sizes     : enlarged A LOT, and compressed with a square root so
                   Jupiter (11x Earth's width) doesn't swallow everything
     - moons     : pushed further from their planet, or they'd sit inside
@@ -59,10 +60,16 @@ SATURN_EQUATORIAL_RADIUS_KM = 60268.0
 RING_ICE_COLOR = (1.0, 0.93, 0.80)       # pale, slightly warm ice
 
 
+SUN_RADIUS_M = 6.957e8      # the Sun's radius (IAU nominal value), for sizing other stars
+
+
 def display_radius(body):
     """A body's DRAWN radius in screen units (see the golden rule above)."""
-    if body.radius > 1e8:  # bigger than any planet -> it's a star
-        return STAR_SIZE
+    if body.is_star:
+        # Same square-root squeeze as the planets, measured against the Sun:
+        # the Sun is exactly STAR_SIZE, TRAPPIST-1 (12% of the Sun's width)
+        # sqrt(0.12) = 0.35 of it, so a red dwarf really looks small.
+        return STAR_SIZE * math.sqrt(body.radius / SUN_RADIUS_M) if body.radius < 4 * SUN_RADIUS_M else 2 * STAR_SIZE
     # Square root keeps the size ORDER right (Jupiter > Earth > Moon)
     # without the giants being absurdly large. A minimum size keeps tiny
     # moons and asteroids (Phobos is 22 km wide) visible as dots.
@@ -104,9 +111,15 @@ class ScenePlacer:
     moon_distance(). Used by the web view every frame.
     """
 
-    def __init__(self, sim, indices):
-        """indices: which bodies to place (the web view skips belt asteroids, drawn as dots)."""
+    def __init__(self, sim, indices, distance_scale=DISTANCE_SCALE):
+        """
+        indices: which bodies to place (the web view skips belt asteroids, drawn as dots).
+        distance_scale: screen units per metre. Our Solar System uses DISTANCE_SCALE
+        (1 AU = 10 units); another star's planets, packed much closer, are drawn
+        bigger (exoplanets.zoom_for), so they don't all sit inside their star.
+        """
         self.sim = sim
+        self.scale = distance_scale
         self.indices = np.asarray(indices, dtype=int)
         bodies = [sim.bodies[i] for i in self.indices]
         self.radii = np.array([display_radius(b) for b in bodies])
@@ -127,7 +140,7 @@ class ScenePlacer:
     def positions(self):
         """(N, 3) screen positions of the chosen bodies, right now."""
         pos = self.sim.positions
-        out = to_screen_axes(pos[self.indices]) * DISTANCE_SCALE
+        out = to_screen_axes(pos[self.indices]) * self.scale
         if len(self.moon_rows):
             # Only moons whose planet still exists (an experiment may destroy it).
             ok = self.sim.alive[self.parent_index]
@@ -136,6 +149,6 @@ class ScenePlacer:
             dist = np.linalg.norm(rel, axis=1)
             q = dist / self.parent_radius[ok]
             direction = to_screen_axes(rel) / np.maximum(dist, 1e-300)[:, None]
-            out[rows] = (to_screen_axes(pos[parents]) * DISTANCE_SCALE
+            out[rows] = (to_screen_axes(pos[parents]) * self.scale
                          + direction * (moon_distance(q) * self.parent_drawn[ok])[:, None])
         return out

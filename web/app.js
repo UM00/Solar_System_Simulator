@@ -16,7 +16,7 @@ import { Trails } from './trails.js';
 import { SolarBodies, srgb } from './bodies.js';
 import { dotMaterial, loadTexture, setAnisotropy, starMaterial } from './looks.js';
 
-const FRAME_HEADER = 5;          // time, days/s, paused, body count, asteroid count (see web_view.frame_message)
+const FRAME_HEADER = 6;          // time, days/s, paused, body count, asteroid count, generation (see web_view.frame_message)
 const DOT_SIZE = 2.2;            // asteroid dot size, pixels
 const STAR_COUNT = 3000;
 const SKY_RADIUS = 5e4;          // the star background's distance (screen units)
@@ -88,7 +88,15 @@ function buildScene(init) {
   startDate = new Date(init.startDate + 'Z');
   daysPerSecond = init.daysPerSecond;
   paused = init.paused;
+  system = init.system;
+  generation = init.generation;
+  document.body.dataset.system = system.key;     // style.css hides the Solar-System-only panels for other stars
   for (const info of init.bodies) solar.add(info);
+  // Another star lights its planets in its own colour (a red dwarf's light is orange).
+  const star = init.bodies.find((b) => b.star);
+  sunLight.color.copy(system.key === 'solar' || !star ? new THREE.Color(0xffffff) : srgb(star.color));
+  buildGuides(system.guides);
+  trailHold = 4;
   // Maps are lazy: Python downloads each one the first time it's asked for (web_view._texture).
   if (solar.texturesOn) solar.loadMaps();
   // The camera is placed when the first frame of POSITIONS arrives (see frame()):
@@ -98,6 +106,65 @@ function buildScene(init) {
   buildPanels(init);
 }
 let needsCamera = false;
+let system = { key: 'solar', name: 'Solar System', guides: [] };
+let generation = 0;            // which set of bodies the frames must be for (web_view._attach)
+// Trails start a few frames AFTER a scene is built: the first frames are slow
+// (the graphics card is preparing the new objects), time runs on meanwhile,
+// and TRAPPIST-1 b (a 1.5-day year) would get a straight line across its orbit.
+let trailHold = 0;
+
+// ANOTHER STAR SYSTEM: Python sends a NEW init message with other bodies.
+// Empty the scene first (bodies, trails, asteroid clouds, comparison rings, menus).
+let built = false;
+function resetScene() {
+  solar.clear();
+  for (const s of swarms) { scene.remove(s.points); s.points.geometry.dispose(); }
+  swarms.length = 0;
+  $('swarm-boxes').innerHTML = '';
+  const follow = $('follow');
+  while (follow.options.length > 1) follow.remove(1);      // keep "(free flight)"
+  fly.stopFollowing();
+  following = null;
+  latest = lastApplied = null;
+}
+
+// The comparison rings: our own planets' orbits (Mercury's, Earth's...) drawn
+// faintly at the SAME scale as another star's planets.
+const guides = new THREE.Group();
+scene.add(guides);
+const guideLabels = [];
+function buildGuides(list) {
+  for (const g of [...guides.children]) { g.removeFromParent(); g.geometry.dispose(); g.material.dispose(); }
+  for (const el of guideLabels) el.remove();
+  guideLabels.length = 0;
+  for (const g of list || []) {
+    const points = [];
+    for (let i = 0; i < 256; i++) {
+      const a = (i / 256) * 2 * Math.PI;
+      points.push(new THREE.Vector3(g.radius * Math.cos(a), 0, g.radius * Math.sin(a)));   // in the orbits' plane
+    }
+    const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points),
+      new THREE.LineDashedMaterial({ color: 0x7f8db0, dashSize: g.radius * 0.03, gapSize: g.radius * 0.03,
+        transparent: true, opacity: 0.55 }));
+    ring.computeLineDistances();
+    guides.add(ring);
+    const label = document.createElement('div');
+    label.className = 'label guide';
+    label.textContent = g.label;
+    label.anchor = new THREE.Vector3(g.radius * Math.cos(0.6), 0, -g.radius * Math.sin(0.6));
+    $('labels').appendChild(label);
+    guideLabels.push(label);
+  }
+}
+const guidePoint = new THREE.Vector3();
+function placeGuideLabels() {
+  for (const el of guideLabels) {
+    guidePoint.copy(el.anchor).project(camera);
+    const show = solar.labelsOn && guidePoint.z < 1 && Math.abs(guidePoint.x) < 1 && Math.abs(guidePoint.y) < 1;
+    el.style.display = show ? '' : 'none';
+    if (show) el.style.transform = `translate(${((guidePoint.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - guidePoint.y) / 2 * innerHeight).toFixed(1)}px)`;
+  }
+}
 
 function fitHome() {
   // Overview: back off along a downward-slanted line until every planet's orbit fits.
@@ -112,6 +179,7 @@ function applyFrame(buffer) {
   // Part 1: 64-bit numbers (header + the bodies). Part 2: 32-bit asteroid positions.
   const head = new Float64Array(buffer, 0, FRAME_HEADER);
   const n = head[3], m = head[4];
+  if (head[5] !== generation) return;          // a late frame of the previous star system's bodies
   const f = new Float64Array(buffer, 0, FRAME_HEADER + 4 * n);
   if (m) updateSwarms(new Float32Array(buffer, 8 * (FRAME_HEADER + 4 * n), 4 * m), m);
   simTime = f[0]; daysPerSecond = f[1]; paused = f[2] > 0;
@@ -125,7 +193,8 @@ function applyFrame(buffer) {
   // Turn the globes AFTER every position is known (the Moon looks at Earth's new position).
   solar.orientAll(simTime);
   sunLight.position.copy(solar.sunPos);
-  trails.update(bodies, simTime);
+  if (trailHold > 0) trailHold--;
+  else trails.update(bodies, simTime);
 }
 
 // ---------------------------------------------------------------- asteroid swarms
@@ -267,7 +336,8 @@ function updateHud() {
   $('hud-date').textContent = now.toISOString().slice(0, 16).replace('T', ' ');
   const state = paused ? '❚❚ Paused' : `▶ ${daysPerSecond.toFixed(2)} days/s`;
   const name = following && bodies.get(following) ? bodies.get(following).label.textContent : following;
-  $('hud-info').innerHTML = state + (following ? ` &nbsp;·&nbsp; following <b>${name}</b>` : '') + physicsNote;
+  const where = system.key === 'solar' ? '' : `<b>${system.name}</b> &nbsp;·&nbsp; `;
+  $('hud-info').innerHTML = where + state + (following ? ` &nbsp;·&nbsp; following <b>${name}</b>` : '') + physicsNote;
 }
 let physicsNote = '';      // " · + Einstein", " · integrator: Euler" (from Python's badges message)
 
@@ -330,19 +400,23 @@ function fillSelect(id, labels, values = labels.map((_, i) => i)) {
 let panelsBuilt = false;
 function buildPanels(init) {
   for (const [id, html] of Object.entries(init.outputs || {})) showOut(id, html);   // results from before a reload
-  showExp(init.exp);
-  if (panelsBuilt) return;
-  panelsBuilt = true;
   const p = init.panels;
-  fillSelect('preset', p.presets);
+  $('exp-body').innerHTML = '';                      // another star system has other bodies
   fillSelect('exp-body', p.expBodies, p.expBodies);
-  fillSelect('event', p.events);
-  fillSelect('integrator', p.integrators.map((x) => x[1]), p.integrators.map((x) => x[0]));
-  fillSelect('trip', p.missions);
-  fillSelect('flyby', p.flybys);
-  $('integrator').value = p.integrator;
-  $('relativity').checked = p.relativity;
-  $('evt-start').textContent = p.startDate;
+  showExp(init.exp);
+  if (!panelsBuilt) {
+    panelsBuilt = true;
+    fillSelect('system', p.systems.map((x) => x[1]), p.systems.map((x) => x[0]));
+    fillSelect('preset', p.presets);
+    fillSelect('event', p.events);
+    fillSelect('integrator', p.integrators.map((x) => x[1]), p.integrators.map((x) => x[0]));
+    fillSelect('trip', p.missions);
+    fillSelect('flyby', p.flybys);
+    $('integrator').value = p.integrator;
+    $('relativity').checked = p.relativity;
+    $('evt-start').textContent = p.startDate;
+  }
+  $('system').value = init.system.key;
 }
 
 function showOut(id, html) {
@@ -379,6 +453,8 @@ $('exp-g').oninput = (e) => send({ cmd: 'g', value: 10 ** Number(e.target.value)
 $('exp-reset').onclick = () => send({ cmd: 'expreset' });
 for (const b of document.querySelectorAll('[data-mass]')) b.onclick = () => send({ cmd: 'mass', value: Number(b.dataset.mass) });
 for (const b of document.querySelectorAll('[data-how]')) b.onclick = () => send({ cmd: 'expspeed', how: b.dataset.how });
+// Other star systems
+$('system').onchange = (e) => send({ cmd: 'system', key: e.target.value });
 // Real events
 $('predict').onclick = () => send({ cmd: 'predict', index: Number($('event').value) });
 $('showme').onclick = () => send({ cmd: 'showme', index: Number($('event').value) });
@@ -411,7 +487,12 @@ socket.binaryType = 'arraybuffer';
 socket.onmessage = (e) => {
   if (typeof e.data === 'string') {
     const msg = JSON.parse(e.data);
-    if (msg.type === 'init') { buildScene(msg); buildSwarms(msg.swarms); }
+    if (msg.type === 'init') {
+      if (built) resetScene();                 // a second init: another star system
+      built = true;
+      buildScene(msg);
+      buildSwarms(msg.swarms);
+    }
     else if (msg.type === 'realsky') realSkyMessage(msg);
     else if (msg.type === 'out') showOut(msg.id, msg.html);
     else if (msg.type === 'exp') showExp(msg);
@@ -442,7 +523,10 @@ function frame(now) {
     if (needsCamera && order.length) {
       needsCamera = false;
       fitHome();
-      followBody('Earth');     // start by following Earth, as the classic view does
+      // At home, start by following Earth (as the classic view does); round
+      // another star, start with the overview of the whole system.
+      if (system.key === 'solar') followBody('Earth');
+      else $('follow').value = '';
     }
     if (!document.activeElement || document.activeElement === document.body) syncControls();
   }
@@ -452,6 +536,7 @@ function frame(now) {
     if (realSky) realSky.stars.material.uniforms.pxPerRad.value =
       renderer.domElement.height / THREE.MathUtils.degToRad(camera.fov);   // star sizes are angles
     solar.placeLabels(camera, innerWidth, innerHeight);
+    placeGuideLabels();
     updateHud();
   }
   renderer.render(scene, camera);

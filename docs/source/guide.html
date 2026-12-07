@@ -152,6 +152,8 @@
     <li class="tpart">Part XIV: The web view</li>
     <li class="sub"><a href="#s44">44. A new 3D view in the browser (Three.js)</a></li>
     <li class="sub"><a href="#s45">45. The project website (Astro)</a></li>
+    <li class="tpart">Part XV: Other planetary systems</li>
+    <li class="sub"><a href="#s46">46. Planets of other stars, from NASA's Exoplanet Archive</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -261,7 +263,8 @@ python main.py --viewer web           #    ...or the new web view (Part XIV)
 python nasa_api.py                    # 6. try the NASA data module on its own
 python docs/build_docs.py             # 7. rebuild this guide
 python docs/build_readme.py           # 8. refresh README.md (GitHub does this on every push)
-python record_demo.py                 # 9. re-record the website's 3D demo (Section 45)</pre>
+python record_demo.py                 # 9. re-record the website's 3D demo (Section 45)
+python exoplanets.py TRAPPIST-1       # 10. another star's planets: load them from NASA and test (Section 46)</pre>
 <p>What you can change lives in the <b>SETTINGS</b> block at the top of <code>main.py</code> (Appendix B shows its
 current contents): which planets, which moons, which asteroid searches, the time step and the animation speed.</p>
 </section>
@@ -969,8 +972,10 @@ function 2× faster (Section 17).</p>
 <h3><code>body.py</code>: what one object is</h3>
 <p>A <code>@dataclass</code> with <b>physics fields</b> (<code>mass</code>, <code>position</code>, <code>velocity</code>,
 <code>is_test_particle</code>) and <b>drawing-only fields</b> (<code>radius</code>, <code>rotation_period</code>,
-<code>axial_tilt</code>, <code>color</code>, <code>texture</code>, <code>parent</code>, <code>swarm</code>). <code>swarm</code> marks a member
-of a crowd like the asteroid belt: it goes in the simulation's slow lane and is drawn as a dot, not a sphere. <code>__post_init__</code> runs right after
+<code>axial_tilt</code>, <code>color</code>, <code>texture</code>, <code>parent</code>, <code>swarm</code>, <code>is_star</code>). <code>swarm</code> marks a member
+of a crowd like the asteroid belt: it goes in the simulation's slow lane and is drawn as a dot, not a sphere. <code>is_star</code> marks a
+star (it glows and lights the planets); left empty, anything wider than 100,000 km counts as one, which is how the Sun gets it. Small red
+dwarfs like TRAPPIST-1 are narrower than that, so <code>exoplanets.py</code> sets it by hand. <code>__post_init__</code> runs right after
 creation: it converts vectors to float arrays and rejects bad input early (wrong length, negative mass).</p>
 
 <h3><code>data_sources.py</code>: turning NASA data into Bodies</h3>
@@ -992,7 +997,8 @@ and velocity) and <code>propagate_mean_anomaly()</code> (move along the ellipse)
 
 <h3><code>nasa_api.py</code>: the adapter to NASA</h3>
 <p><code>list_moons</code>, <code>moon_physical_data</code>, <code>planet_gm_without_moons</code>, <code>query_small_bodies</code>,
-<code>query_orbital_elements</code> (thousands of orbits in one request, for the belt), <code>count_small_bodies</code>, <code>lookup</code>. Uses only Python's standard library: <code>urllib</code> to download,
+<code>query_orbital_elements</code> (thousands of orbits in one request, for the belt), <code>count_small_bodies</code>, <code>lookup</code>,
+and <code>exoplanet_system</code> (every planet of another star, from NASA's Exoplanet Archive, Section 46). Uses only Python's standard library: <code>urllib</code> to download,
 <code>json</code>, and a small <code>HTMLParser</code> subclass to read JPL's tables. Run <code>python nasa_api.py</code> for a demo.</p>
 
 <h3><code>simulation.py</code>: the manager</h3>
@@ -1045,7 +1051,9 @@ Milky Way map and the Yale Bright Star Catalogue, re-draws the map in our eclipt
 <p>The "fake units" of Section 28 (1 AU = 10 screen units, square-root sizes, moons pushed out with <code>moon_distance()</code>) used to
 live inside <code>visualize.py</code>. Now both 3D views import them from here, so they can never disagree. <code>ScenePlacer</code> places
 all bodies at once with NumPy, for the web view. Saturn's ring table (NASA data) lives here too, for <code>rings.py</code> and the
-web view alike. It has no VPython in it on purpose: importing VPython opens a browser tab.</p>
+web view alike. It has no VPython in it on purpose: importing VPython opens a browser tab. Stars are sized like the planets, by the square
+root of their real radius against the Sun's (the Sun is still exactly 1.2 units; TRAPPIST-1, 12% of the Sun's width, 0.41), and
+<code>ScenePlacer</code> takes a distance scale, so another star's tightly packed planets can be drawn bigger (Section 46).</p>
 
 <h3><code>web_view.py</code> and the <code>web/</code> folder: the new 3D view</h3>
 <p>Started with <code>python main.py --viewer web</code> (Part XIV). <code>web_view.py</code> runs the physics and a small web server
@@ -1063,6 +1071,12 @@ air, the Sun's glow, Saturn's rings). Three.js itself is downloaded once into <c
 the website's 3D demo (Section 45). <code>web/bodies.js</code> builds, turns and labels the bodies; both the web view
 (<code>app.js</code>) and the website's demo use it, so they look the same. <code>site/</code> is the Astro project: the page
 (<code>src/pages/index.astro</code>), its look (<code>src/styles/site.css</code>) and the demo player (<code>src/demo/player.js</code>).</p>
+
+<h3><code>exoplanets.py</code>: other stars' planets</h3>
+<p>Turns NASA's Exoplanet Archive table for one star into Bodies: the star at the centre, each planet placed on its orbit with Kepler's
+laws (Section 46). <code>SYSTEMS</code> is the list offered in the web view; <code>build_exo_system</code> does the work,
+<code>time_step</code> picks 1/200 of the fastest orbit, <code>zoom_for</code> and <code>comparison_rings</code> decide how big to draw it.
+<code>python exoplanets.py TRAPPIST-1 --orbits 100</code> loads a system and runs a stability test.</p>
 
 <h3><code>menus.py</code>: the sidebar's menu choices</h3>
 <p>The Mars trips, the real flybys and the Physics lab's runs, written out once for both views. They live in their own tiny file so that
@@ -2191,6 +2205,114 @@ has to download anything from NASA.</p>
 results and blue for NASA's, as in the app. While you read further down, the demo stops drawing, so it costs nothing.</p>
 </section>
 
+
+<!-- ============================== PART XV ============================== -->
+<section class="part">
+<div class="part-label">Part XV</div>
+<h1>Other planetary systems</h1>
+
+<h2 id="s46">46. Planets of other stars, from NASA's Exoplanet Archive</h2>
+<p>NASA has confirmed thousands of planets round other stars ("exoplanets"). The web view can now show some of the most interesting
+systems with the same physics as at home. Open <b>Other star systems</b> in the sidebar and pick one: the first time, its planets are
+downloaded from <b>NASA's Exoplanet Archive</b> (a few seconds, then kept in <code>data/nasa_cache/</code>), the Solar System is put
+aside, and the new system starts moving. Pick "Our Solar System" to come back: it waits for you, frozen at the moment you left.</p>
+
+<table>
+  <tr><th>System</th><th>Why it's worth a look</th></tr>
+  <tr><td>TRAPPIST-1</td><td>Seven Earth-sized planets round a cool red dwarf, 40.5 light-years away, all closer to their star than Mercury is to the Sun</td></tr>
+  <tr><td>TOI-178</td><td>Six planets; the outer five in a chain of resonances</td></tr>
+  <tr><td>Kepler-11</td><td>Six planets packed tightly; five would fit inside Mercury's orbit</td></tr>
+  <tr><td>Kepler-186</td><td>Kepler-186 f: the first Earth-sized planet found in a star's habitable zone (2014)</td></tr>
+  <tr><td>TOI-700</td><td>Two Earth-sized planets in the habitable zone, found by NASA's TESS</td></tr>
+  <tr><td>55 Cancri</td><td>Five planets; 55 Cancri e is a lava world with a year under 18 hours</td></tr>
+  <tr><td>Proxima Centauri</td><td>The nearest star to the Sun, 4.2 light-years away</td></tr>
+  <tr><td>51 Pegasi</td><td>The first planet found round a Sun-like star (1995), a "hot Jupiter"</td></tr>
+</table>
+
+<h3>No positions, only timings</h3>
+<p>For our own planets NASA gives us <b>positions</b>: where each one is, measured by radar and spacecraft. Nobody can see where
+TRAPPIST-1's planets are; they are far too small and faint. What astronomers measure is <b>timing</b>. When a planet passes in front of
+its star (a <b>transit</b>), the star dims a tiny bit; the time between dips is the planet's year, known to within seconds. Planets found
+the other way, by the <b>wobble</b> they cause in their star's motion, give their year and a minimum mass. NASA's archive collects the best
+numbers for every confirmed planet in one table (<code>pscomppars</code>). <code>nasa_api.exoplanet_system</code> asks it for one star's
+planets in ADQL, a database language; the answer is a list of rows: year, orbit size and shape, mass, width, temperature, and one
+moment the planet was seen crossing its star.</p>
+
+<h3>From timings to a starting point</h3>
+<p><code>exoplanets.py</code> turns those rows into the same Bodies (position, velocity, mass) the Solar System is made of.</p>
+<ul>
+  <li><b>Masses.</b> NASA gives them in Suns and Earths. We multiply by the Sun's and Earth's GM (NASA's values, as everywhere in this
+  project) and divide by G.</li>
+  <li><b>Orbit size from Kepler's third law.</b> Each planet's year <i>P</i> is known far better than its star's mass, so we work out the
+  orbit's size from it: <i>a</i> = (G <i>M</i> <i>P</i>² / 4π²)<sup>1/3</sup>. Then the year in our simulation is exactly the measured one.
+  The panel shows our <i>a</i> next to NASA's as a check. For TRAPPIST-1 they agree to four decimal places. For Kepler-186 they
+  don't: NASA lists <i>a</i> = 0.0343 AU for planet b, but its own year and star mass give 0.0378 AU. The table mixes numbers from
+  different papers, and the orbit sizes came from an older estimate of the star's mass.</li>
+  <li><b>Where on the orbit today.</b> At a transit the planet is exactly between its star and Earth. We put Earth's direction along +y,
+  so at the listed transit the planet's angle is 90°. The angle from the orbit's closest point is then 90° minus ω (NASA's
+  "argument of periastron"). Kepler's equation (Section 7) turns that into the <b>mean anomaly</b>, the angle that grows evenly with
+  time. Add 360° × (days since the transit ÷ year) and you have where it is on 1 January 2026. Thousands of orbits have passed since
+  the transit, so a small error in the year adds up; for TRAPPIST-1 it amounts to minutes. A planet with no transit time (found by the wobble)
+  is placed at a guess, and the panel says so.</li>
+  <li><b>The time step</b> is 1/200 of the fastest orbit: TRAPPIST-1 b goes round in 1.51 days, so 10.9 minutes.</li>
+</ul>
+<p>From then on it is plain Newton, step by step, every planet pulling on every other one, exactly as at home.</p>
+
+<h3>Is it stable? A test you can run</h3>
+<p>Planets packed this tightly pull hard on each other, so <code>python exoplanets.py &lt;star&gt; --orbits N</code> runs a system and
+watches each orbit's <b>size</b>. (Not the distance from the star: on a slightly stretched orbit that swings up and down every lap. The
+size comes from the <b>vis-viva equation</b>, v² = GM (2/r − 1/a), which gives <i>a</i> from the distance and speed at any moment.) It
+compares the average size over the first tenth of the run with the last tenth:</p>
+<table>
+  <tr><th>System (run length)</th><th>Largest change in any planet's orbit size</th></tr>
+  <tr><td>TRAPPIST-1 (100 orbits of h, 5.1 years)</td><td>0.10% (planet h)</td></tr>
+  <tr><td>TOI-178 (20 orbits of g, 1.1 years)</td><td>0.013%</td></tr>
+  <tr><td>Kepler-11 (20 orbits of g, 6.5 years)</td><td>0.007%</td></tr>
+  <tr><td>Kepler-186 (20 orbits of f, 7.1 years)</td><td>less than 0.001%</td></tr>
+  <tr><td>TOI-700 (20 orbits of d, 2.0 years)</td><td>0.047%</td></tr>
+  <tr><td>55 Cancri (3.9 years, a third of planet d's 13-year orbit)</td><td>0.029%</td></tr>
+  <tr><td>Proxima Centauri, 51 Pegasi (20 orbits)</td><td>less than 0.001%</td></tr>
+  <tr><td><i>Gliese 876 (100 orbits of e, 34 years)</i></td><td><i>planet e: −56%</i></td></tr>
+</table>
+<p>The last row is why Gliese 876 is not in the menu. Its two giant planets and planet e are locked in a resonance (1, 2 and 4
+orbits in the same time) that only works if each planet is in the right place. NASA has no transit time for planet e, so its place had to
+be guessed, and with that guess Newton's gravity knocks it out of the resonance: its orbit shrank by more than half in 34 simulated
+years. The real system has been stable for billions of years, so the simulation is only as good as its starting point.</p>
+
+<h3>Drawing another star</h3>
+<ul>
+  <li><b>The star's colour is physics.</b> Anything hot glows, and the hotter it is the bluer (Wien's law: the brightest colour has a
+  wavelength of 2,898 µm·K divided by the temperature). <code>star_color</code> turns the surface temperature into a colour with a fit
+  to glowing "black bodies": TRAPPIST-1, at 2,566 K, is deep orange; the Sun, at 5,772 K, is white-yellow. The star's glow and its
+  light on the planets take that colour too.</li>
+  <li><b>The planets' colours are a guess.</b> No one has a picture of their surfaces. <code>planet_color</code> goes by size and
+  warmth: giants tan, "mini-Neptunes" (2–8 Earths wide) blue, very hot rocky planets dark red, others grey-brown.</li>
+  <li><b>The scale.</b> TRAPPIST-1's planets would all sit inside a Sun-sized ball at our usual scale (1 AU = 10 units). So another
+  system is drawn bigger: its outermost orbit 30 units out (TRAPPIST-1: 48 times bigger than our Solar System), never so small that
+  the innermost planet touches the star. Planets keep their usual sizes, so an Earth-sized planet looks like Earth.</li>
+  <li><b>Comparison rings.</b> Our own planets' orbits (Mercury's, Venus's, Earth's...) are drawn as faint dashed rings at the
+  same scale. Round TRAPPIST-1, Mercury's orbit is a huge circle far outside all seven planets.</li>
+  <li>Orbits are drawn in one flat plane. Planets that transit really are close to one plane (we see them all edge-on), but how each
+  orbit is turned around our line of sight isn't measured.</li>
+</ul>
+
+<h3>How the switch works</h3>
+<p><code>WebView</code> keeps everything that depends on the bodies in one method, <code>_attach</code>. Switching builds a new
+<code>Simulation</code> on the physics thread, calls <code>_attach</code> again, and sends every open page a fresh "init" message;
+the page empties its scene and builds the new one. Our Solar System's simulation is kept in <code>home_sim</code>, untouched while
+you're away. The <b>Real events</b> and <b>Mission planner</b> panels are about our Solar System, so they step aside round another
+star; the <b>Experiments</b> panel stays (what if TRAPPIST-1 were twice as heavy?), and so does the <b>Physics lab</b>.</p>
+<p>Two problems turned up in testing, both in the screenshots. First, a frame of the <i>old</i> positions could still be on its way after
+the new bodies were described, putting the new planets where Earth and Mars had been. Each frame now carries a <b>generation</b> number,
+one more at every switch, and the page ignores frames from an older generation. Second, the first few frames after a rebuild are slow
+(the graphics card prepares the new objects), and time runs on meanwhile. TRAPPIST-1 b goes round in 1.5 days, so its trail
+started with a straight line across its orbit. Trails now start four frames after a rebuild.</p>
+<p>The browser test switched to TRAPPIST-1, then to TOI-178, reloaded the page (it came back in TOI-178), and returned to the Solar System
+with all 81 bodies and the asteroid belt back, without an error. The earlier panels' tests (experiments, events, the Physics
+lab, a Mars launch, the Juno replay) and the website's demo still pass. The other star systems are in the web view only
+(<code>python main.py --viewer web</code>), not the classic VPython view.</p>
+</section>
+
 <!-- ============================== APPENDICES ============================== -->
 <section class="part">
 <div class="part-label">Appendix A</div>
@@ -2210,6 +2332,12 @@ Private helpers (names starting with "_") are left out.</p>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-07</td><td>Other planetary systems in the web view: a new "Other star systems" panel with eight real systems
+  (TRAPPIST-1, TOI-178, Kepler-11, Kepler-186, TOI-700, 55 Cancri, Proxima Centauri, 51 Pegasi) from NASA's Exoplanet Archive.
+  New <code>exoplanets.py</code> (orbits from Kepler's third law, positions from transit times, star colour from temperature, a stability
+  test; Gliese 876 tested and left out) and <code>nasa_api.exoplanet_system</code>. <code>Body.is_star</code>; stars sized by their
+  radius; a distance scale per system with comparison rings of our planets' orbits; frames carry a generation number; trails start four
+  frames after a rebuild. New Section 46 (Part XV); Sections 3 and 26 and the contents updated.</td></tr>
   <tr><td>2026-12-05</td><td>The project website (Astro, in <code>site/</code>): a recorded year of the real simulation as a 3D demo
   (new <code>record_demo.py</code>; each body saved ~20 times an orbit, Catmull-Rom curves between saves; 1.64 MB), the measured results,
   screenshots and run steps, published by a new GitHub Action to GitHub Pages. The bodies' drawing code moved from <code>app.js</code>

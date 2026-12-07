@@ -63,6 +63,11 @@ class Body:
     swarm: str | None = None               # e.g. "Main belt": part of a crowd of thousands,
                                            # drawn as one dot in a shared cloud instead of
                                            # its own sphere, label and trail.
+    is_star: bool | None = None            # drawn glowing, and it lights the planets.
+                                           # None = decide by size: anything wider than
+                                           # 100,000 km is a star (bigger than any planet
+                                           # here). Small red dwarfs like TRAPPIST-1 are
+                                           # set to True by exoplanets.py instead.
 
     def __post_init__(self):
         # Always store vectors as floating-point numpy arrays.
@@ -76,3 +81,5 @@ class Body:
             raise ValueError(f"{self.name}: position and velocity need exactly 3 numbers each")
         if self.mass < 0:
             raise ValueError(f"{self.name}: mass cannot be negative")
+        if self.is_star is None:
+            self.is_star = self.radius > 1e8

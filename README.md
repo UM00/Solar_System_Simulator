@@ -12,7 +12,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**27 Python files · 8,154 lines**, most of them comments explaining the physics for beginners.
+**28 Python files · 8,646 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -29,6 +29,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | 🧭 **Real spin axes** | Every planet's axis from NASA pole data; reproduces Saturn's 2025 ring-plane crossings to within 0.04° |
 | 🚀 **Free-flying camera** | Spaceship-style controls with inertia, follow any body, smooth flights |
 | 🧪 **What-if experiments** | Change any body's mass, its speed, or the strength of gravity itself, or pick a preset ("what if Earth stopped?"): adaptive time steps and momentum-conserving collisions keep the results honest |
+| 🌌 **Other star systems** | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**, in the web view: orbits from Kepler's third law, positions from transit times, the same Newtonian physics, our own planets' orbits drawn alongside for scale |
 | ✅ **Self-checking** | `check_accuracy.py` measures energy conservation and compares against NASA |
 | 📘 **A 40+ page guide** | [`docs/Solar_System_Simulator_Guide.pdf`](docs/Solar_System_Simulator_Guide.pdf) explains all the physics and code for beginners |
 
@@ -82,6 +83,7 @@ flowchart LR
         nasa_api["nasa_api.py"]
         data_sources["data_sources.py"]
         orbital_elements["orbital_elements.py"]
+        exoplanets["exoplanets.py"]
     end
     subgraph layer_Physics_engine["Physics engine"]
         body["body.py"]
@@ -118,6 +120,13 @@ flowchart LR
     data_sources -.-> NASA
     events --> data_sources
     events --> simulation
+    exoplanets --> body
+    exoplanets --> data_sources
+    exoplanets --> nasa_api
+    exoplanets --> orbital_elements
+    exoplanets --> physics
+    exoplanets --> scene_scale
+    exoplanets --> simulation
     experiments --> physics
     experiments --> simulation
     gravity_assist --> body
@@ -173,6 +182,7 @@ flowchart LR
     web_view --> body
     web_view --> data_sources
     web_view --> events
+    web_view --> exoplanets
     web_view --> experiments
     web_view --> integrator
     web_view --> menus
@@ -181,6 +191,7 @@ flowchart LR
     web_view --> physics
     web_view --> realsky
     web_view --> scene_scale
+    web_view --> simulation
     classDef nasa fill:#fdf3e2,stroke:#a3640b
     class NASA nasa
 ```
@@ -276,11 +287,12 @@ VIEWER = "vpython"
 <!-- AUTO:MODULES -->
 | File | What it does | Lines |
 |---|---|---:|
-| [`body.py`](body.py) | the one data type every object in the simulator shares. | 78 |
+| [`body.py`](body.py) | the one data type every object in the simulator shares. | 85 |
 | [`camera.py`](camera.py) | a free-flying "spaceship" camera with inertia. | 321 |
 | [`check_accuracy.py`](check_accuracy.py) | is the simulator right? Measure it, don't eyeball it. | 119 |
 | [`data_sources.py`](data_sources.py) | real data from NASA, turned into Body objects. | 623 |
 | [`events.py`](events.py) | predict REAL astronomical events with our simulation and check | 356 |
+| [`exoplanets.py`](exoplanets.py) | other stars' planets, from NASA's Exoplanet Archive, as Bodies. | 329 |
 | [`experiments.py`](experiments.py) | the "what if?" laboratory. | 300 |
 | [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
@@ -288,21 +300,21 @@ VIEWER = "vpython"
 | [`menus.py`](menus.py) | the choices shown in the sidebar menus, shared by both 3D views | 25 |
 | [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
 | [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
-| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 444 |
+| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 483 |
 | [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a | 122 |
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
 | [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 384 |
 | [`record_demo.py`](record_demo.py) | record one year of the REAL simulation for the project | 132 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 107 |
-| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 141 |
+| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 154 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
 | [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
 | [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1130 |
-| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1006 |
+| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1110 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself
@@ -318,6 +330,7 @@ The blocks above marked as generated (statistics, architecture diagram, file tab
 
 - **NASA / JPL Solar System Dynamics:** [Horizons](https://ssd.jpl.nasa.gov/horizons/) (positions), [Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) (asteroids),
   [Planetary Satellite Physical Parameters](https://ssd.jpl.nasa.gov/sats/phys_par/) (moons), DE440 GM values.
+- **NASA Exoplanet Archive** (Caltech/IPAC): [planets of other stars](https://exoplanetarchive.ipac.caltech.edu/) (the `pscomppars` table).
 - **NASA NSSDCA fact sheets:** planetary physical data, pole directions and [Saturn's rings](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html).
 - **Book:** *Moving Planets Around: An Introduction to N-Body Simulations Applied to Exoplanetary Systems* by J. Roa, A. S. Hamers, M. X. Cai
   and N. W. C. Leigh (MIT Press, 2020, open access), the course this project follows.

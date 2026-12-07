@@ -77,6 +77,16 @@
 
     <!-- The four folding panels. Their menus are filled from the init message (panel_choices);
          each button sends one command, and results arrive as {"type": "out"} messages. -->
+    <details class="panel sys">
+      <summary>🪐 Other star systems</summary>
+      <p class="ss-note">Planets of other stars, from NASA's Exoplanet Archive (downloaded the first time you pick
+        one). The same physics as at home: Newton's gravity, planets pulling on each other too.</p>
+      <select id="system"></select>
+      <div id="sys-out" class="out"></div>
+      <p class="ss-note only-other">Real events and the Mission planner are about our Solar System: pick
+        "Our Solar System" to use them again. It waits for you, paused where you left it.</p>
+    </details>
+
     <details class="panel exp">
       <summary>🧪 Experimental simulation</summary>
       <p class="ss-note">Ask "what if?" While an experiment is on, the simulation no longer matches NASA's data,
@@ -98,7 +108,7 @@
       <label class="slider">Strength of gravity, G <span id="g-text">x1 (real)</span>
         <input id="exp-g" type="range" min="-1" max="1" step="0.01" value="0">
       </label>
-      <div class="row"><button id="exp-reset">↺ Back to the real Solar System</button></div>
+      <div class="row"><button id="exp-reset">↺ Back to the real data</button></div>
       <div id="exp-status" class="out"></div>
     </details>
 

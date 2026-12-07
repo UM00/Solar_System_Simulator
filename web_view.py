@@ -90,6 +90,7 @@ import numpy as np
 import nasa_api
 from body import Body
 from data_sources import DAY
+from exoplanets import system_names
 from experiments import PRESETS, SPEED_CHANGES, ExperimentLab
 from integrator import INTEGRATOR_LABELS, INTEGRATORS
 from menus import FLYBY_CHOICES, LAB_LABELS, MISSION_CHOICES
@@ -128,7 +129,8 @@ MAX_FPS = 60                     # physics frames (and position messages) per se
 SWARM_RATE = 20                  # asteroid positions sent at most this many times a second
 PORT = 8765                      # the address is http://127.0.0.1:8765 (another free port if taken)
 TRAIL_FALLBACK_PERIOD = 365.25 * DAY
-FRAME_HEADER = 5                 # numbers before the positions: time, days/s, paused, body count, asteroid count
+FRAME_HEADER = 6                 # numbers before the positions: time, days/s, paused, body count, asteroid count,
+                                 # and which set of bodies (generation: +1 at each switch of star system)
 BADGE_RATE = 10                  # HUD badges (experiment, event, mission) refreshed at most this often a second
 CRAFT_NAME = "Spacecraft"        # the body the Mission planner adds (mission_view.CRAFT)
 CRAFT_TRAIL = 400 * DAY          # its trail shows the last 400 days (a whole trip to Mars)
@@ -271,16 +273,12 @@ class WebView:
         self.time_debt = 0.0
         self.commands = queue.Queue()   # browser -> physics thread (see the top)
 
-        # Bodies drawn as their own sphere. Belt asteroids (swarm members) are
-        # drawn as clouds of dots instead (see frame_message).
-        self.drawn = [i for i, b in enumerate(sim.bodies) if not b.swarm]
-        self.placer = ScenePlacer(sim, self.drawn)
-        groups = {}
-        for i, b in enumerate(sim.bodies):
-            if b.swarm:
-                groups.setdefault(b.swarm, {"label": b.swarm, "color": list(b.color), "indices": []})["indices"].append(i)
-        self.swarm_groups = list(groups.values())
-        self.swarm_index = np.array([i for g in self.swarm_groups for i in g["indices"]], dtype=int)
+        # Which planetary system is showing: None = our Solar System (home_sim),
+        # or another star's, from the "Other star systems" panel (exoplanets.py).
+        self.home_sim = sim
+        self.system = None              # exoplanets info dict while another star is shown
+        self.guides = []                # faint rings of our own planets' orbits, for comparison
+        self._home_speed = days_per_second
         self.swarms_on = True           # the browser says when every swarm is hidden: then none are sent
         self._swarm_sent_time = None    # sim time of the last asteroid positions sent (see frame_message)
         self._swarm_sent_at = 0.0
@@ -292,10 +290,6 @@ class WebView:
         self.sky_message = None         # the stars + picture, sent to each browser once ready
 
         # The sidebar panels (same state as visualize.py, so mission_view.py works with either view).
-        self.lab = ExperimentLab(sim)   # "what if?" experiments (experiments.py)
-        self.exp_body = sim.bodies[self.drawn[0]].name   # the body "build your own" changes (the Sun first)
-        self.preset = -1                # the chosen classic what-if (-1: none)
-        self._normal_dt = sim.dt
         self._fine_until = None         # 1-minute steps until this time ("Show me", missions)
         self.watching = None            # (event, its time) being watched, for the HUD readout
         self.hold = False               # True while mission control computes a burn: time stands still
@@ -315,6 +309,34 @@ class WebView:
         self._loop = None               # the server thread's asyncio loop
         self._clients = {}              # websocket -> {"frame": latest unsent bytes, "ready": asyncio.Event}
         self._texture_locks = {}
+        self._attach(sim, DISTANCE_SCALE)
+
+    def _attach(self, sim, distance_scale):
+        """
+        Everything that depends on WHICH simulation is shown. Called at the start
+        and again when you switch to another star system and back (_switch_to).
+        """
+        self.sim = sim
+        self.distance_scale = distance_scale        # screen units per metre (scene_scale.ScenePlacer)
+        # Bodies drawn as their own sphere. Belt asteroids (swarm members) are
+        # drawn as clouds of dots instead (see frame_message).
+        self.drawn = [i for i, b in enumerate(sim.bodies) if not b.swarm]
+        self.placer = ScenePlacer(sim, self.drawn, distance_scale)
+        groups = {}
+        for i, b in enumerate(sim.bodies):
+            if b.swarm:
+                groups.setdefault(b.swarm, {"label": b.swarm, "color": list(b.color), "indices": []})["indices"].append(i)
+        self.swarm_groups = list(groups.values())
+        self.swarm_index = np.array([i for g in self.swarm_groups for i in g["indices"]], dtype=int)
+        self.lab = ExperimentLab(sim)   # "what if?" experiments (experiments.py)
+        self.exp_body = sim.bodies[self.drawn[0]].name   # the body "build your own" changes (the star first)
+        self.preset = -1                # the chosen classic what-if (-1: none)
+        self._normal_dt = sim.dt
+        self._swarm_force = True
+        # Bumped at every switch of star system. Each frame carries it, so a page
+        # ignores a late frame of the OLD bodies (it would put the new planets where
+        # Earth and Mars were for a moment, and their trails would show a stray line).
+        self.generation = getattr(self, "generation", -1) + 1
 
     # ------------------------------------------------------------ the init message
     def describe_bodies(self):
@@ -339,7 +361,7 @@ class WebView:
             "label": self.labels.get(b.name, b.name),
             "radius": display_radius(b),
             "color": list(b.color),
-            "star": b.radius > 1e8,
+            "star": bool(b.is_star),
             "craft": craft,                              # drawn as a little spacecraft, not a globe
             "parent": b.parent,
             "textures": {k: f"/textures/{v}" for k, v in textures.items()},
@@ -368,6 +390,7 @@ class WebView:
     def init_message(self):
         return json.dumps({
             "type": "init",
+            "generation": self.generation,
             "startDate": datetime.fromisoformat(self.start_date).isoformat(),
             "daysPerSecond": self.days_per_second,
             "paused": self.paused,
@@ -375,6 +398,11 @@ class WebView:
             "swarms": [{"label": g["label"], "color": g["color"], "count": len(g["indices"])}
                        for g in self.swarm_groups],
             "realSky": self.sky_state,
+            # Which planetary system this is: the page hides the Solar-System-only
+            # panels for another star, and draws the comparison rings.
+            "system": {"key": self.system["key"] if self.system else "solar",
+                       "name": self.system["name"] if self.system else "Solar System",
+                       "guides": [{"label": label, "radius": r} for label, r in self.guides]},
             "panels": self.panel_choices(),
             "outputs": self.outputs,
             "exp": self._exp_state(),
@@ -393,13 +421,14 @@ class WebView:
             "relativity": self.sim.relativity,
             "missions": [label for label, _ in MISSION_CHOICES],
             "flybys": [label for label, _ in FLYBY_CHOICES],
+            "systems": [["solar", "Our Solar System"]] + [list(s) for s in system_names()],
             "startDate": self.start_date,
         }
 
     def frame_message(self):
         """
         One frame as raw bytes, in two parts:
-          1. 64-bit numbers: [time, days/s, paused, N, M,  x0, y0, z0, x1, ...,
+          1. 64-bit numbers: [time, days/s, paused, N, M, generation,  x0, y0, z0, x1, ...,
              alive0, alive1, ...] for the N bodies drawn as spheres;
           2. 32-bit numbers: x, y, z of the M belt asteroids, then alive flags.
         The asteroids use HALF-size numbers (7 significant digits instead of
@@ -418,7 +447,8 @@ class WebView:
         m = len(self.swarm_index) if self.swarms_on and due else 0
         if m:
             self._swarm_sent_time, self._swarm_sent_at, self._swarm_force = self.sim.time, now, False
-        header = np.array([self.sim.time, self.days_per_second, float(self.paused), len(self.drawn), m])
+        header = np.array([self.sim.time, self.days_per_second, float(self.paused), len(self.drawn), m,
+                           self.generation])
         part1 = np.concatenate([header, pos.ravel(), alive]).astype("<f8").tobytes()
         if not m:
             return part1
@@ -427,7 +457,7 @@ class WebView:
         # day behind: a straight-line nudge (position + velocity x lag) draws it where
         # it is NOW, exactly as swarm_view.py does.
         lag = self.sim.slow_lane_lag()
-        xyz = to_screen_axes(self.sim.positions[idx] + self.sim.velocities[idx] * lag) * DISTANCE_SCALE
+        xyz = to_screen_axes(self.sim.positions[idx] + self.sim.velocities[idx] * lag) * self.distance_scale
         part2 = np.concatenate([xyz.ravel(), self.sim.alive[idx].astype(float)]).astype("<f4").tobytes()
         return part1 + part2
 
@@ -448,7 +478,7 @@ class WebView:
             "expspeed": self._change_exp_speed, "g": self._set_exp_g, "expreset": self._reset_experiment,
             "predict": self._predict_event, "showme": self._watch_event,
             "relativity": self._set_relativity, "integrator": self._choose_integrator, "lab": self._run_lab,
-            "mission": self._mission_button,
+            "mission": self._mission_button, "system": self._choose_system,
         }
         if cmd in panel:
             panel[cmd](msg)
@@ -690,6 +720,80 @@ class WebView:
                 self.mission = (mission_view.Mission(self, self.mission_choice) if what == "launch"
                                 else mission_view.FlybyReplay(self, self.flyby_key))
                 self.mission.start()
+
+    # ------------------------------------------------------------ other star systems panel
+    def _choose_system(self, msg):
+        """Show another star's planets (downloaded from NASA on first use), or our Solar System again."""
+        key = msg.get("key")
+        current = self.system["key"] if self.system else "solar"
+        if key == current:
+            return
+        if key == "solar":
+            self._switch_to(self.home_sim, None)
+            return
+        if key not in {k for k, _ in system_names()}:
+            return
+        import exoplanets
+        from simulation import Simulation
+
+        def work(_job):          # background thread: only downloads and builds plain objects
+            return exoplanets.build_exo_system(key, self.start_date)
+
+        def done(result):        # physics thread: swap the simulation in
+            bodies, info = result
+            sim = Simulation(bodies, dt=exoplanets.time_step(bodies), integrator=self.sim.integrator)
+            sim.move_to_center_of_mass()
+            return self._switch_to(sim, info)          # the system's description, shown in the panel
+        self._start_job("Loading the planets from NASA's Exoplanet Archive...", work, "sys-out", done)
+
+    def _switch_to(self, sim, info):
+        """
+        Replace the simulation being shown. Our Solar System is KEPT while you
+        visit another star (home_sim), frozen at the moment you left, so coming
+        back picks up where it was. Returns the panel's description of the system.
+        """
+        import exoplanets
+        if self.lab.active:
+            self._reset_experiment()
+        self.mission = None
+        self.watching = None
+        self._fine_until = None
+        self.time_debt = 0.0
+        if self.system is None:
+            self._home_speed = self.days_per_second
+        sim.relativity = self.sim.relativity
+        if info is None:
+            self.system, self.guides = None, []
+            self._attach(sim, DISTANCE_SCALE)
+            self.days_per_second = self._home_speed
+            self._show("sys-out", "")
+        else:
+            star = sim.bodies[0]
+            zoom = exoplanets.zoom_for(info, display_radius(star))
+            self.system = info
+            self.guides = exoplanets.comparison_rings(info, zoom)
+            self._attach(sim, zoom)
+            # A comfortable speed: the innermost planet goes round in about 3 seconds.
+            fastest = min(p["period_days"] for p in info["planets"])
+            self.days_per_second = round(max(0.05, min(5.0, fastest / 3)), 2)
+        self.paused = False
+        self._changes += 1
+        self._send_init()
+        return exoplanets.info_html(info, self.distance_scale) if info else ""
+
+    def _send_init(self):
+        """Send every page a NEW init message (another set of bodies). Frames for the
+        old bodies still waiting to go out are dropped first, in the same step, so a
+        page never reads old positions into the new bodies."""
+        text = self.init_message()
+
+        def send():
+            for ws, client in list(self._clients.items()):
+                client["frame"] = None
+                if not ws.closed:
+                    asyncio.ensure_future(ws.send_str(text))
+        if self._loop:
+            self._loop.call_soon_threadsafe(send)
 
     # ------------------------------------------------------------ what mission_view.py calls
     def _jump(self):

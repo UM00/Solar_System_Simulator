@@ -130,10 +130,12 @@ function glowTexture() {
   return tex;
 }
 
-export function sunGlow(radius) {
+// tint: another star's colour (a red dwarf glows redder); none = the Sun's own warm glow.
+export function sunGlow(radius, tint = null) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   }));
+  if (tint) sprite.material.color.copy(tint);
   sprite.scale.setScalar(radius * 9);
   return sprite;
 }
