@@ -183,16 +183,16 @@ export class SolarBodies {
     if (b.clouds) b.clouds.rotation.y = (simTime / DAY) * 0.05;
   }
 
-  // Overview distance: back off until every PLANET's orbit fits. (Fitting every
+  // Overview distance: back off until every PLANET's orbit (measured from the star) fits. (Fitting every
   // body let far-out comets like Hale-Bopp decide, and the planets shrank to a
   // blob: found in testing.) Planets = no parent, not the Sun, at least Mercury's size.
   homeDistance(fovDegrees) {
     const MERCURY = 0.2 * Math.sqrt(2439.7 / 6371);
     let farthest = 0;
     for (const b of this.order) {
-      if (!b.info.parent && !b.info.star && b.radius >= MERCURY * 0.99) farthest = Math.max(farthest, b.pos.length());
+      if (!b.info.parent && !b.info.star && b.radius >= MERCURY * 0.99) farthest = Math.max(farthest, b.pos.distanceTo(this.sunPos));
     }
-    if (!farthest) for (const b of this.order) farthest = Math.max(farthest, b.pos.length());
+    if (!farthest) for (const b of this.order) farthest = Math.max(farthest, b.pos.distanceTo(this.sunPos));
     return 1.15 * farthest / Math.tan(THREE.MathUtils.degToRad(fovDegrees / 2));
   }
 

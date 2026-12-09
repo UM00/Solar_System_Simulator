@@ -90,13 +90,13 @@ import numpy as np
 import nasa_api
 from body import Body
 from data_sources import DAY
-from exoplanets import system_names
+from exoplanets import star_map, system_names
 from experiments import PRESETS, SPEED_CHANGES, ExperimentLab
 from integrator import INTEGRATOR_LABELS, INTEGRATORS
 from menus import FLYBY_CHOICES, LAB_LABELS, MISSION_CHOICES
 from physics import G, orbital_period
 from scene_scale import (DISTANCE_SCALE, RING_ICE_COLOR, SATURN_EQUATORIAL_RADIUS_KM, SATURN_RINGS, ScenePlacer,
-                         display_radius, to_screen_axes)
+                         display_radius, star_map_distance, to_screen_axes)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 VENDOR_DIR = WEB_DIR / "vendor"
@@ -278,6 +278,15 @@ class WebView:
         self.home_sim = sim
         self.system = None              # exoplanets info dict while another star is shown
         self.guides = []                # faint rings of our own planets' orbits, for comparison
+        # THE STAR MAP: every system's place in the 3D view (screen units), the Sun at
+        # 0,0,0. Real directions, shortened distances (scene_scale.star_map_distance).
+        # The page draws the systems you are NOT in as distant glowing stars; fly close
+        # to one and the page asks for it ("system" command), so it loads only then.
+        self.star_map = [{
+            "key": s["key"], "name": s["name"], "lightYears": s["light_years"], "color": list(s["color"]),
+            "pos": [float(v) for v in to_screen_axes(s["direction"]) * star_map_distance(s["light_years"])]
+                   if s["key"] != "solar" else [0.0, 0.0, 0.0],
+        } for s in star_map()]
         self._home_speed = days_per_second
         self.swarms_on = True           # the browser says when every swarm is hidden: then none are sent
         self._swarm_sent_time = None    # sim time of the last asteroid positions sent (see frame_message)
@@ -402,7 +411,11 @@ class WebView:
             # panels for another star, and draws the comparison rings.
             "system": {"key": self.system["key"] if self.system else "solar",
                        "name": self.system["name"] if self.system else "Solar System",
-                       "guides": [{"label": label, "radius": r} for label, r in self.guides]},
+                       "guides": [{"label": label, "radius": r} for label, r in self.guides],
+                       # Where this system sits on the star map: the page adds it to every position.
+                       "offset": next(s["pos"] for s in self.star_map
+                                      if s["key"] == (self.system["key"] if self.system else "solar"))},
+            "starMap": self.star_map,
             "panels": self.panel_choices(),
             "outputs": self.outputs,
             "exp": self._exp_state(),

@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { FlyCamera } from './camera.js';
 import { Trails } from './trails.js';
 import { SolarBodies, srgb } from './bodies.js';
-import { dotMaterial, loadTexture, setAnisotropy, starMaterial } from './looks.js';
+import { dotMaterial, loadTexture, setAnisotropy, starMarker, starMaterial } from './looks.js';
 
 const FRAME_HEADER = 6;          // time, days/s, paused, body count, asteroid count, generation (see web_view.frame_message)
 const DOT_SIZE = 2.2;            // asteroid dot size, pixels
@@ -90,6 +90,10 @@ function buildScene(init) {
   paused = init.paused;
   system = init.system;
   generation = init.generation;
+  systemOffset.fromArray(system.offset);          // where this system sits on the star map
+  guides.position.copy(systemOffset);
+  buildStarMap(init.starMap);
+  if (arriving && arriving.key === system.key) arriving = null;
   document.body.dataset.system = system.key;     // style.css hides the Solar-System-only panels for other stars
   for (const info of init.bodies) solar.add(info);
   // Another star lights its planets in its own colour (a red dwarf's light is orange).
@@ -106,6 +110,7 @@ function buildScene(init) {
   buildPanels(init);
 }
 let needsCamera = false;
+let cameraPlaced = false;
 let system = { key: 'solar', name: 'Solar System', guides: [] };
 let generation = 0;            // which set of bodies the frames must be for (web_view._attach)
 // Trails start a few frames AFTER a scene is built: the first frames are slow
@@ -166,12 +171,74 @@ function placeGuideLabels() {
   }
 }
 
-function fitHome() {
-  // Overview: back off along a downward-slanted line until every planet's orbit fits.
+function fitHome(how) {
+  // Overview: back off along a downward-slanted line until every planet's orbit fits,
+  // centred on the star (another system sits thousands of units out on the star map).
+  // how: 'jump' (the page just opened), 'fly' (picked in the menu) or 'stay' (you flew here yourself).
   const distance = solar.homeDistance(camera.fov);
   const dir = new THREE.Vector3(0, -0.5, -1).normalize();
-  fly.setHome(dir.clone().multiplyScalar(-distance), new THREE.Vector3());
-  fly.jumpHome();
+  fly.setHome(solar.sunPos.clone().addScaledVector(dir, -distance), solar.sunPos.clone());
+  if (how === 'jump') fly.jumpHome();
+  else if (how === 'fly') fly.goHome();
+}
+
+// ---------------------------------------------------------------- the star map
+// The other planetary systems, drawn as distant stars in their REAL directions
+// (shortened distances: scene_scale.star_map_distance). Nothing about them is
+// loaded until you fly close: then the page asks Python for that system, and
+// the one you were in shrinks back to a star (the Sun becomes "home").
+const APPROACH = 400;            // fly this close to a star (screen units) and its system loads
+const APPROACH_HOME = 700;       // the Sun's system is bigger (Neptune's orbit is 300 units out)
+const systemOffset = new THREE.Vector3();
+const markers = [];              // {key, name, pos, sprite, label, radius, visible}
+let flyTargets = [];             // the bodies + visible markers: the camera slows down near any of them
+let arriving = null;             // {key, name, since}: asked Python for this system, waiting for it
+let travelTo = null;             // picked in the menu: fly to its overview once it has loaded
+function buildStarMap(list) {
+  if (!markers.length) {
+    for (const s of list) {
+      const sprite = starMarker(srgb(s.color));
+      sprite.position.fromArray(s.pos);
+      scene.add(sprite);
+      const label = document.createElement('div');
+      label.className = 'label marker';
+      label.textContent = s.key === 'solar' ? 'Sun · home' : `${s.name} · ${s.lightYears.toLocaleString('en', { maximumFractionDigits: 1 })} light-years`;
+      $('labels').appendChild(label);
+      markers.push({ key: s.key, name: s.name, pos: sprite.position, sprite, label, radius: 0, visible: true });
+    }
+  }
+  // The system you're in is drawn for real; every other one is a star.
+  // wasInside = null: "don't know yet". A system only loads when you ENTER its
+  // neighbourhood, so the one you just left (you're still inside it as it turns
+  // back into a star) doesn't load again at once.
+  for (const m of markers) { m.visible = m.key !== system.key; m.sprite.visible = m.visible; m.wasInside = null; }
+  flyTargets = null;             // rebuilt on the next frame (the bodies arrive with it)
+}
+function placeMarkerLabels() {
+  for (const m of markers) {
+    let show = m.visible && solar.labelsOn;
+    if (show) {
+      guidePoint.copy(m.pos).project(camera);
+      show = guidePoint.z < 1 && Math.abs(guidePoint.x) < 1 && Math.abs(guidePoint.y) < 1;
+    }
+    m.label.style.display = show ? '' : 'none';
+    if (show) m.label.style.transform = `translate(${((guidePoint.x + 1) / 2 * innerWidth + 10).toFixed(1)}px, ${((1 - guidePoint.y) / 2 * innerHeight - 8).toFixed(1)}px)`;
+  }
+}
+// Fly close to another star: ask Python for its system (downloaded from NASA the first time).
+function checkApproach(now) {
+  if (arriving && now - arriving.since < 20000) return;   // still loading (retry after 20 s if nothing came)
+  for (const m of markers) {
+    if (!m.visible) continue;
+    const inside = camera.position.distanceTo(m.pos) < (m.key === 'solar' ? APPROACH_HOME : APPROACH);
+    const entered = inside && m.wasInside === false;
+    m.wasInside = inside;
+    if (entered) {
+      arriving = { key: m.key, name: m.key === 'solar' ? 'the Solar System' : m.name, since: now };
+      send({ cmd: 'system', key: m.key });
+      return;
+    }
+  }
 }
 
 function applyFrame(buffer) {
@@ -184,10 +251,11 @@ function applyFrame(buffer) {
   if (m) updateSwarms(new Float32Array(buffer, 8 * (FRAME_HEADER + 4 * n), 4 * m), m);
   simTime = f[0]; daysPerSecond = f[1]; paused = f[2] > 0;
   // A spacecraft may be added mid-run: never read past the bodies this page knows about.
+  const ox = systemOffset.x, oy = systemOffset.y, oz = systemOffset.z;
   for (let i = 0; i < Math.min(n, order.length); i++) {
     const b = order[i];
     const o = FRAME_HEADER + 3 * i;
-    b.pos.set(f[o], f[o + 1], f[o + 2]);
+    b.pos.set(f[o] + ox, f[o + 1] + oy, f[o + 2] + oz);     // + where this system sits on the star map
     solar.setAlive(b, f[FRAME_HEADER + 3 * n + i] > 0);   // experiments can destroy bodies
   }
   // Turn the globes AFTER every position is known (the Moon looks at Earth's new position).
@@ -337,7 +405,8 @@ function updateHud() {
   const state = paused ? '❚❚ Paused' : `▶ ${daysPerSecond.toFixed(2)} days/s`;
   const name = following && bodies.get(following) ? bodies.get(following).label.textContent : following;
   const where = system.key === 'solar' ? '' : `<b>${system.name}</b> &nbsp;·&nbsp; `;
-  $('hud-info').innerHTML = where + state + (following ? ` &nbsp;·&nbsp; following <b>${name}</b>` : '') + physicsNote;
+  const loading = arriving ? ` &nbsp;·&nbsp; arriving at <b>${arriving.name}</b>: loading its planets...` : '';
+  $('hud-info').innerHTML = where + state + loading + (following ? ` &nbsp;·&nbsp; following <b>${name}</b>` : '') + physicsNote;
 }
 let physicsNote = '';      // " · + Einstein", " · integrator: Euler" (from Python's badges message)
 
@@ -454,7 +523,14 @@ $('exp-reset').onclick = () => send({ cmd: 'expreset' });
 for (const b of document.querySelectorAll('[data-mass]')) b.onclick = () => send({ cmd: 'mass', value: Number(b.dataset.mass) });
 for (const b of document.querySelectorAll('[data-how]')) b.onclick = () => send({ cmd: 'expspeed', how: b.dataset.how });
 // Other star systems
-$('system').onchange = (e) => send({ cmd: 'system', key: e.target.value });
+// Picking a system in the menu = travel there: it loads, then the camera flies to it.
+$('system').onchange = (e) => {
+  const m = markers.find((x) => x.key === e.target.value);
+  if (e.target.value === system.key) { fitHome('fly'); return; }   // already here: back to its overview
+  travelTo = e.target.value;
+  if (m && m.key !== system.key) arriving = { key: m.key, name: m.key === 'solar' ? 'the Solar System' : m.name, since: performance.now() };
+  send({ cmd: 'system', key: e.target.value });
+};
 // Real events
 $('predict').onclick = () => send({ cmd: 'predict', index: Number($('event').value) });
 $('showme').onclick = () => send({ cmd: 'showme', index: Number($('event').value) });
@@ -499,7 +575,7 @@ socket.onmessage = (e) => {
     else if (msg.type === 'badges') showBadges(msg);
     else if (msg.type === 'jump') trails.clear();
     else if (msg.type === 'follow') followBody(msg.name);
-    else if (msg.type === 'addbody') solar.add(msg.body);
+    else if (msg.type === 'addbody') { solar.add(msg.body); flyTargets = null; }
     else if (msg.type === 'label' && bodies.get(msg.name)) {
       const b = bodies.get(msg.name);
       b.label.textContent = msg.text; b.labelWidth = 0;
@@ -522,21 +598,29 @@ function frame(now) {
     lastApplied = latest;
     if (needsCamera && order.length) {
       needsCamera = false;
-      fitHome();
-      // At home, start by following Earth (as the classic view does); round
-      // another star, start with the overview of the whole system.
-      if (system.key === 'solar') followBody('Earth');
-      else $('follow').value = '';
+      if (!cameraPlaced) {               // the page just opened: jump straight in, following Earth
+        cameraPlaced = true;
+        fitHome('jump');
+        if (system.key === 'solar') followBody('Earth');
+      } else if (travelTo === system.key) {   // picked in the menu: fly over to it
+        travelTo = null;
+        fitHome('fly');
+      } else {
+        fitHome('stay');                 // you flew here yourself: the camera stays where it is
+      }
     }
     if (!document.activeElement || document.activeElement === document.body) syncControls();
   }
   if (order.length) {
-    fly.update(dt, order);
+    if (!flyTargets) flyTargets = order.concat(markers);
+    fly.update(dt, flyTargets);
+    checkApproach(now);
     sky.position.copy(camera.position);
     if (realSky) realSky.stars.material.uniforms.pxPerRad.value =
       renderer.domElement.height / THREE.MathUtils.degToRad(camera.fov);   // star sizes are angles
     solar.placeLabels(camera, innerWidth, innerHeight);
     placeGuideLabels();
+    placeMarkerLabels();
     updateHud();
   }
   renderer.render(scene, camera);
@@ -546,6 +630,7 @@ requestAnimationFrame(frame);
 
 // For automated tests: a small read-only peek at the state.
 window.__solar = {
-  bodies, camera, get simTime() { return simTime; }, get following() { return following; },
+  bodies, camera, fly, markers, get system() { return system.key; }, get arriving() { return arriving; },
+  get simTime() { return simTime; }, get following() { return following; },
   realSkyPicture: () => !!(realSky && realSky.glowSphere.material.map),
 };

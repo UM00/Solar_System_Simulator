@@ -89,6 +89,52 @@ SYSTEMS = [
 ]
 
 
+# Where each star is in our sky, from the same archive (columns ra, dec, sy_dist,
+# st_teff, read 2026-12-08). Written here so the star map needs no download at
+# start: a system's planets are only downloaded when you fly to it.
+#   key: (right ascension deg, declination deg, distance light-years, star temperature K)
+SKY = {
+    "TRAPPIST-1": (346.6263919, -5.0434618, 40.54, 2566.0),
+    "TOI-178": (7.3020115, -30.4541159, 204.50, 4316.0),
+    "Kepler-11": (297.1150949, 41.9091092, 2108.12, 5663.0),
+    "Kepler-186": (298.652736, 43.9549884, 579.24, 3788.0),
+    "TOI-700": (97.0957165, -65.5786149, 101.52, 3459.0),
+    "55 Cnc": (133.1468373, 28.3298154, 41.05, 5198.0),
+    "Proxima Cen": (217.3934657, -62.6761821, 4.24, 2900.0),
+    "51 Peg": (344.3675399, 20.7690958, 50.43, 5761.0),
+}
+OBLIQUITY = math.radians(23.4392911)     # tilt of Earth's axis: equator vs ecliptic (J2000)
+
+
+def sky_direction(ra_deg, dec_deg):
+    """
+    A star's direction as a unit vector in OUR frame (ecliptic, body.py).
+
+    Star catalogues use EQUATORIAL coordinates: right ascension (like a
+    longitude, measured along Earth's equator from the March equinox) and
+    declination (like a latitude). Our simulation uses the ECLIPTIC (the
+    plane of Earth's orbit), which is tilted 23.44 deg to the equator. Both
+    share the x axis (the March equinox), so the change is one turn about x:
+        y_ecl =  y_eq cos(tilt) + z_eq sin(tilt)
+        z_ecl = -y_eq sin(tilt) + z_eq cos(tilt)
+    """
+    a, d = math.radians(ra_deg), math.radians(dec_deg)
+    x, y, z = math.cos(d) * math.cos(a), math.cos(d) * math.sin(a), math.sin(d)
+    c, s = math.cos(OBLIQUITY), math.sin(OBLIQUITY)
+    return np.array([x, y * c + z * s, -y * s + z * c])
+
+
+def star_map():
+    """Every system on the map: [{key, name, light_years, direction, color}], the Sun first (at home)."""
+    out = [{"key": "solar", "name": "Sun", "light_years": 0.0, "direction": np.zeros(3),
+            "color": PHYSICAL_DATA["Sun"][5]}]
+    for key, name, _ in SYSTEMS:
+        ra, dec, ly, teff = SKY[key]
+        out.append({"key": key, "name": name, "light_years": ly, "direction": sky_direction(ra, dec),
+                    "color": star_color(teff)})
+    return out
+
+
 def system_names():
     """[(star key, shown name), ...] for the menu: no download needed."""
     return [(key, shown) for key, shown, _ in SYSTEMS]

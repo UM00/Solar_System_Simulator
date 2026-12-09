@@ -63,6 +63,22 @@ RING_ICE_COLOR = (1.0, 0.93, 0.80)       # pale, slightly warm ice
 SUN_RADIUS_M = 6.957e8      # the Sun's radius (IAU nominal value), for sizing other stars
 
 
+# THE STAR MAP: other planetary systems are drawn as distant stars, in their REAL
+# direction but at SHORTENED distances. At our scale TRAPPIST-1 (40.5 light-years)
+# would be 26 million units away; graphics cards can't draw that sharply. So the
+# distance is squeezed with a logarithm: each 10x farther adds STAR_MAP_UNITS.
+#   Proxima Centauri (4.24 ly) -> 3,000 units   TRAPPIST-1 (40.5 ly) -> 5,940
+#   Kepler-11 (2,108 ly)       -> 11,100 units  (Neptune's orbit: 300)
+# The ORDER of the distances is kept; the labels show the true ones.
+STAR_MAP_UNITS = 3000.0
+STAR_MAP_NEAREST_LY = 4.24   # Proxima Centauri, the nearest star
+
+
+def star_map_distance(light_years):
+    """How far from the Sun (screen units) to draw a star that is this many light-years away."""
+    return STAR_MAP_UNITS * (1.0 + math.log10(max(light_years, STAR_MAP_NEAREST_LY) / STAR_MAP_NEAREST_LY))
+
+
 def display_radius(body):
     """A body's DRAWN radius in screen units (see the golden rule above)."""
     if body.is_star:

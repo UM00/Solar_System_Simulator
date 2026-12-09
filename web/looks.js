@@ -140,6 +140,18 @@ export function sunGlow(radius, tint = null) {
   return sprite;
 }
 
+// A distant star on the star map (another planetary system, or the Sun seen from
+// far away): the same glow, but always the same size ON SCREEN however far it is
+// (sizeAttenuation off), like a real star in the night sky.
+export function starMarker(color) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+    sizeAttenuation: false,
+  }));
+  sprite.scale.setScalar(0.06);     // a fraction of the screen's height
+  return sprite;
+}
+
 // ---------------------------------------------------------------- Saturn's rings
 // One flat ring (a disc with a hole) whose see-through-ness changes with the
 // distance from Saturn, painted from NASA's ring table (web_view.ring_bands):

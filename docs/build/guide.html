@@ -83,7 +83,7 @@
   <p>This document explains everything in this project: what each file does, the physics behind every
   line, and why it's built the way it is. It's also a general introduction to how solar system
   simulators work. You should be able to read it start to finish and then build one of your own.</p>
-  <p><b>Built:</b> 2026-12-07 23:20 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>15f54e8</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>85</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>exoplanets.py</code></td><td>329</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>483</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>record_demo.py</code></td><td>132</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>154</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1110</td></tr></table>
+  <p><b>Built:</b> 2026-12-09 10:06 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>21e325b</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>85</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>exoplanets.py</code></td><td>375</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>483</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>record_demo.py</code></td><td>132</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>170</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1123</td></tr></table>
   <p class="muted" style="font-size:9pt">The source of this PDF is <code>docs/source/guide.html</code>. Rebuild with
   <code>python docs/build_docs.py</code>. Appendix A (code reference) and Appendix B (current settings) are generated
   from the code at build time, so they always match the code.</p>
@@ -1053,7 +1053,8 @@ live inside <code>visualize.py</code>. Now both 3D views import them from here, 
 all bodies at once with NumPy, for the web view. Saturn's ring table (NASA data) lives here too, for <code>rings.py</code> and the
 web view alike. It has no VPython in it on purpose: importing VPython opens a browser tab. Stars are sized like the planets, by the square
 root of their real radius against the Sun's (the Sun is still exactly 1.2 units; TRAPPIST-1, 12% of the Sun's width, 0.41), and
-<code>ScenePlacer</code> takes a distance scale, so another star's tightly packed planets can be drawn bigger (Section 46).</p>
+<code>ScenePlacer</code> takes a distance scale, so another star's tightly packed planets can be drawn bigger, and
+<code>star_map_distance</code> shortens the distances to other stars (Section 46).</p>
 
 <h3><code>web_view.py</code> and the <code>web/</code> folder: the new 3D view</h3>
 <p>Started with <code>python main.py --viewer web</code> (Part XIV). <code>web_view.py</code> runs the physics and a small web server
@@ -1076,6 +1077,7 @@ the website's 3D demo (Section 45). <code>web/bodies.js</code> builds, turns and
 <p>Turns NASA's Exoplanet Archive table for one star into Bodies: the star at the centre, each planet placed on its orbit with Kepler's
 laws (Section 46). <code>SYSTEMS</code> is the list offered in the web view; <code>build_exo_system</code> does the work,
 <code>time_step</code> picks 1/200 of the fastest orbit, <code>zoom_for</code> and <code>comparison_rings</code> decide how big to draw it.
+<code>SKY</code>, <code>sky_direction</code> and <code>star_map</code> place every system on the star map in its real direction.
 <code>python exoplanets.py TRAPPIST-1 --orbits 100</code> loads a system and runs a stability test.</p>
 
 <h3><code>menus.py</code>: the sidebar's menu choices</h3>
@@ -2213,9 +2215,12 @@ results and blue for NASA's, as in the app. While you read further down, the dem
 
 <h2 id="s46">46. Planets of other stars, from NASA's Exoplanet Archive</h2>
 <p>NASA has confirmed thousands of planets round other stars ("exoplanets"). The web view can now show some of the most interesting
-systems with the same physics as at home. Open <b>Other star systems</b> in the sidebar and pick one: the first time, its planets are
-downloaded from <b>NASA's Exoplanet Archive</b> (a few seconds, then kept in <code>data/nasa_cache/</code>), the Solar System is put
-aside, and the new system starts moving. Pick "Our Solar System" to come back: it waits for you, frozen at the moment you left.</p>
+systems with the same physics as at home. They live in the same 3D space as our Solar System: from home each one is a labelled,
+glowing star out in space, in its real direction ("TRAPPIST-1 · 40.5 light-years"). <b>Fly close to one</b> and its planets load: the
+first time they are downloaded from <b>NASA's Exoplanet Archive</b> (a few seconds, then kept in <code>data/nasa_cache/</code>), the
+Solar System shrinks back to a star (the Sun, labelled "home"), and the new system starts moving. Or pick a system in the
+<b>Other star systems</b> panel and the camera flies you there. Fly back to the Sun to come home: the Solar System waits for you, frozen
+at the moment you left.</p>
 
 <table>
   <tr><th>System</th><th>Why it's worth a look</th></tr>
@@ -2296,6 +2301,38 @@ years. The real system has been stable for billions of years, so the simulation 
   orbit is turned around our line of sight isn't measured.</li>
 </ul>
 
+<h3>The star map: real directions, shortened distances</h3>
+<p>Each star's place in our sky comes from the same archive: its <b>right ascension</b> and <b>declination</b>, the sky's longitude and
+latitude, measured along Earth's <b>equator</b>. Our simulation is laid out along the <b>ecliptic</b>, the plane of Earth's orbit,
+which is tilted 23.44° to the equator. Both start from the same direction (the March equinox), so one turn about that axis converts
+one to the other (<code>exoplanets.sky_direction</code>). Checked: the ecliptic's north pole, at right ascension 270° and
+declination +66.56°, comes out as straight up, (0, 0, 1). Those numbers are written into <code>exoplanets.SKY</code>, so the star map
+needs no download at start; a system's planets are downloaded only when you go there.</p>
+<p>The distances can't be real. At our scale (1 AU = 10 units) TRAPPIST-1 would be 26 million units away and Kepler-11 1.3 billion;
+the 3D view draws nothing beyond 200,000 units, and a graphics card's numbers (7 significant digits) are too coarse that far out:
+planets would shake. So <code>scene_scale.star_map_distance</code> squeezes them with a logarithm: Proxima Centauri, the nearest star,
+is 3,000 units from the Sun (Neptune's orbit is 300), and every ten times farther adds another 3,000. The order is kept and the
+labels give the true distances.</p>
+<table>
+  <tr><th>Star</th><th>True distance</th><th>Drawn at (units from the Sun)</th></tr>
+  <tr><td>Proxima Centauri</td><td>4.2 light-years</td><td>3,000</td></tr>
+  <tr><td>TRAPPIST-1</td><td>40.5</td><td>5,942</td></tr>
+  <tr><td>55 Cancri</td><td>41.0</td><td>5,958</td></tr>
+  <tr><td>51 Pegasi</td><td>50.4</td><td>6,226</td></tr>
+  <tr><td>TOI-700</td><td>101.5</td><td>7,138</td></tr>
+  <tr><td>TOI-178</td><td>204.5</td><td>8,050</td></tr>
+  <tr><td>Kepler-186</td><td>579.2</td><td>9,406</td></tr>
+  <tr><td>Kepler-11</td><td>2,108</td><td>11,090</td></tr>
+</table>
+<p>Some real sky to spot: Kepler-11 and Kepler-186 are only 2° apart (both in Cygnus, where the Kepler telescope stared for four
+years), and TRAPPIST-1 and 51 Pegasi are near each other in the direction of Aquarius and Pegasus. The distant stars always show at
+the same size on screen, like real stars, however far away you are. The camera counts them when it sets its speed (it goes faster
+the farther you are from everything), so a trip across the map takes seconds and you slow down as you arrive.</p>
+<p><b>Arriving.</b> Come within 400 units of a star (700 for the Sun: our system is bigger) and the page asks Python for that system.
+It loads only when you <i>enter</i> that zone: the system you just left turns back into a star while you're still next to it, and found
+in testing, it would otherwise load again at once. Each system's positions come from Python relative to its own star, and the page adds
+where that star sits on the map. Measured: once NASA's answer is saved, a system loads 0.2–0.3 s after you arrive.</p>
+
 <h3>How the switch works</h3>
 <p><code>WebView</code> keeps everything that depends on the bodies in one method, <code>_attach</code>. Switching builds a new
 <code>Simulation</code> on the physics thread, calls <code>_attach</code> again, and sends every open page a fresh "init" message;
@@ -2310,7 +2347,9 @@ started with a straight line across its orbit. Trails now start four frames afte
 <p>The browser test switched to TRAPPIST-1, then to TOI-178, reloaded the page (it came back in TOI-178), and returned to the Solar System
 with all 81 bodies and the asteroid belt back, without an error. The earlier panels' tests (experiments, events, the Physics
 lab, a Mars launch, the Juno replay) and the website's demo still pass. The other star systems are in the web view only
-(<code>python main.py --viewer web</code>), not the classic VPython view.</p>
+(<code>python main.py --viewer web</code>), not the classic VPython view. A second test flew the camera close to TRAPPIST-1 (it loaded
+and the camera stayed where it was), picked 55 Cancri in the menu (it loaded and the camera flew there), and flew back to the Sun (the
+Solar System came back with all 81 bodies), without an error.</p>
 </section>
 
 <!-- ============================== APPENDICES ============================== -->
@@ -2368,6 +2407,8 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>live_readout(event, names, positions, velocities, time_to_event)</code><div class='refdoc'>One line for the HUD while watching, from the LIVE simulation.</div></div>
 <h3 class='refmod'>exoplanets.py</h3>
 <p class='refsummary'>exoplanets.py - other stars' planets, from NASA's Exoplanet Archive, as Bodies.</p>
+<div class='ref'><code class='sig'>sky_direction(ra_deg, dec_deg)</code><div class='refdoc'>A star's direction as a unit vector in OUR frame (ecliptic, body.py).</div></div>
+<div class='ref'><code class='sig'>star_map()</code><div class='refdoc'>Every system on the map: [{key, name, light_years, direction, color}], the Sun first (at home).</div></div>
 <div class='ref'><code class='sig'>system_names()</code><div class='refdoc'>[(star key, shown name), ...] for the menu: no download needed.</div></div>
 <div class='ref'><code class='sig'>star_color(teff)</code><div class='refdoc'>The colour of a glowing body at temperature teff (kelvin), as (r, g, b) 0..1.</div></div>
 <div class='ref'><code class='sig'>planet_color(radius_earths, temperature)</code><div class='refdoc'>A GUESS at a planet's look from its size and warmth (nobody has seen them): wider than 8 Earths   : a gas giant, tan like Jupiter 2 to 8 Earths         : a "mini-Neptune" with a thick hazy atmosphere, blue rocky, hotter 1,000 K : glowing lava, dark red rocky, otherwise      : grey-brown rock, a little bluer if it's mild</div></div>
@@ -2516,6 +2557,7 @@ Private helpers (names starting with "_") are left out.</p>
 <div class='ref'><code class='sig'>SaturnRings.set_visible(self, on)</code></div>
 <h3 class='refmod'>scene_scale.py</h3>
 <p class='refsummary'>scene_scale.py - the drawing scales, shared by BOTH 3D views (visualize.py for VPython and web_view.py for the browser), so they draw the same picture.</p>
+<div class='ref'><code class='sig'>star_map_distance(light_years)</code><div class='refdoc'>How far from the Sun (screen units) to draw a star that is this many light-years away.</div></div>
 <div class='ref'><code class='sig'>display_radius(body)</code><div class='refdoc'>A body's DRAWN radius in screen units (see the golden rule above).</div></div>
 <div class='ref'><code class='sig'>moon_distance(q)</code><div class='refdoc'>How far from its planet to DRAW a moon, in the planet's DRAWN radii, given its TRUE distance q in the planet's real radii.</div></div>
 <div class='ref'><code class='sig'>to_screen_axes(p)</code><div class='refdoc'>Swap simulation axes (x, y, z) to screen axes (x, z, -y), for one point or an (N, 3) array.</div></div>
@@ -2665,6 +2707,12 @@ VIEWER = "vpython"
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-09</td><td>The star map: the other planetary systems are now distant, labelled stars in the same 3D space as the Solar
+  System, in their real directions (right ascension and declination from NASA's archive, turned from the equator to the ecliptic) at
+  shortened distances (<code>scene_scale.star_map_distance</code>, a logarithm: Proxima 3,000 units, Kepler-11 11,090). Flying close to
+  one loads it (only on entering its zone); the menu flies you there; flying back to the Sun brings the Solar System back. New
+  <code>exoplanets.SKY</code>, <code>sky_direction</code>, <code>star_map</code>; star markers in <code>looks.js</code>; the overview
+  measured from the star; camera flights end correctly far from the centre. Section 46 (new "The star map" part), Section 26 updated.</td></tr>
   <tr><td>2026-12-07</td><td>Other planetary systems in the web view: a new "Other star systems" panel with eight real systems
   (TRAPPIST-1, TOI-178, Kepler-11, Kepler-186, TOI-700, 55 Cancri, Proxima Centauri, 51 Pegasi) from NASA's Exoplanet Archive.
   New <code>exoplanets.py</code> (orbits from Kepler's third law, positions from transit times, star colour from temperature, a stability

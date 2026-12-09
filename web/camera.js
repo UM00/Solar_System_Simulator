@@ -190,7 +190,9 @@ export class FlyCamera {
     const a = ease(dt, FLIGHT_TIME * 0.6);
     this.yaw += wrap(wy - this.yaw) * a;
     this.pitch += (wp - this.pitch) * a;
-    const scale = f.offset ? f.offset.length() : Math.max(goal.length(), 1e-9);
+    // "Close enough" is measured against the size of the view (goal to what it looks at),
+    // not the distance from 0,0,0: another star system can be thousands of units out.
+    const scale = f.offset ? f.offset.length() : Math.max(goal.distanceTo(look), 1e-9);
     if (remaining.length() < 0.005 * scale && Math.abs(wrap(wy - this.yaw)) < 0.01) this.flight = null;
   }
 

@@ -12,7 +12,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**28 Python files · 8,646 lines**, most of them comments explaining the physics for beginners.
+**28 Python files · 8,721 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -29,7 +29,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | 🧭 **Real spin axes** | Every planet's axis from NASA pole data; reproduces Saturn's 2025 ring-plane crossings to within 0.04° |
 | 🚀 **Free-flying camera** | Spaceship-style controls with inertia, follow any body, smooth flights |
 | 🧪 **What-if experiments** | Change any body's mass, its speed, or the strength of gravity itself, or pick a preset ("what if Earth stopped?"): adaptive time steps and momentum-conserving collisions keep the results honest |
-| 🌌 **Other star systems** | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**, in the web view: orbits from Kepler's third law, positions from transit times, the same Newtonian physics, our own planets' orbits drawn alongside for scale |
+| 🌌 **Other star systems** | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**, in the web view: distant stars in their real sky directions; fly to one and its planets load (orbits from Kepler's third law, positions from transit times, the same Newtonian physics), with our own planets' orbits drawn alongside for scale |
 | ✅ **Self-checking** | `check_accuracy.py` measures energy conservation and compares against NASA |
 | 📘 **A 40+ page guide** | [`docs/Solar_System_Simulator_Guide.pdf`](docs/Solar_System_Simulator_Guide.pdf) explains all the physics and code for beginners |
 
@@ -292,7 +292,7 @@ VIEWER = "vpython"
 | [`check_accuracy.py`](check_accuracy.py) | is the simulator right? Measure it, don't eyeball it. | 119 |
 | [`data_sources.py`](data_sources.py) | real data from NASA, turned into Body objects. | 623 |
 | [`events.py`](events.py) | predict REAL astronomical events with our simulation and check | 356 |
-| [`exoplanets.py`](exoplanets.py) | other stars' planets, from NASA's Exoplanet Archive, as Bodies. | 329 |
+| [`exoplanets.py`](exoplanets.py) | other stars' planets, from NASA's Exoplanet Archive, as Bodies. | 375 |
 | [`experiments.py`](experiments.py) | the "what if?" laboratory. | 300 |
 | [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
@@ -307,14 +307,14 @@ VIEWER = "vpython"
 | [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 384 |
 | [`record_demo.py`](record_demo.py) | record one year of the REAL simulation for the project | 132 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 107 |
-| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 154 |
+| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 170 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
 | [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
 | [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1130 |
-| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1110 |
+| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1123 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself

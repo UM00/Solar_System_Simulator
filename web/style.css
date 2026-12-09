@@ -82,6 +82,7 @@ body[data-system="solar"] .only-other { display: none; }
 .ss-exo th, .ss-exo td { padding: 2px 3px; text-align: right; }
 .ss-exo td:first-child { text-align: left; font-weight: 600; }
 .label.guide { color: #7f8db0; font-style: italic; }
+.label.marker { color: #ffd9a8; font-size: 12px; }
 details.panel summary {
   cursor: pointer; user-select: none; list-style: none; margin: 12px 0 6px; font-size: 12px; font-weight: 600;
   text-transform: uppercase; letter-spacing: 1.2px; color: rgb(var(--tint));
