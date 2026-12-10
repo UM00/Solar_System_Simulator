@@ -30,6 +30,15 @@
     <div id="badge-mis" class="badge mis" hidden></div>
   </div>
 
+  <!-- The live light curve and the telescope view (light.js) -->
+  <div id="light" hidden>
+    <div class="light-head"><b id="light-title"></b><span id="light-now"></span></div>
+    <canvas id="light-graph"></canvas>
+    <div id="light-note" class="ss-note"></div>
+  </div>
+  <div id="scope" hidden>Looking from Earth: true sizes, seen by an impossibly good telescope.
+    <button id="scope-exit">Leave (Esc)</button></div>
+
   <button id="menu-button" title="Controls (H)">☰</button>
 
   <!-- Sidebar with all the controls -->
@@ -86,6 +95,19 @@
       <div id="sys-out" class="out"></div>
       <p class="ss-note only-other">Real events and the Mission planner are about our Solar System: pick
         "Our Solar System" to use them again. It waits for you, paused where you left it.</p>
+    </details>
+
+    <details class="panel lc">
+      <summary>📉 Light curves</summary>
+      <p class="ss-note">Seen from Earth, a planet crossing its star blocks a little of the light. Nobody sees the
+        planet: only the star getting a tiny bit dimmer, then bright again. Most known planets were found this way.</p>
+      <label class="select">Planet <select id="lc-planet"></select></label>
+      <div class="row"><button id="lc-crossing">Show the next crossing</button></div>
+      <label class="check"><input id="lc-live" type="checkbox"> Live light curve</label>
+      <label class="check"><input id="lc-scope" type="checkbox"> Look from Earth (giant telescope)</label>
+      <div id="lc-live-out" class="out"></div>
+      <div class="row"><button id="lc-report">Two-year report, next to NASA's</button></div>
+      <div id="lc-out" class="out"></div>
     </details>
 
     <details class="panel exp">

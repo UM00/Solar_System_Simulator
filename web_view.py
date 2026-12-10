@@ -71,6 +71,7 @@ so an update to Three.js can never change the app by surprise.
 """
 
 import asyncio
+import html
 import json
 import math
 import os
@@ -131,6 +132,8 @@ PORT = 8765                      # the address is http://127.0.0.1:8765 (another
 TRAIL_FALLBACK_PERIOD = 365.25 * DAY
 FRAME_HEADER = 6                 # numbers before the positions: time, days/s, paused, body count, asteroid count,
                                  # and which set of bodies (generation: +1 at each switch of star system)
+LIGHT_RATE = 10                  # the live light curve's new points are sent this many times a second
+CROSSING_SECONDS = 8             # "Show the next crossing" plays the crossing in this many real seconds
 BADGE_RATE = 10                  # HUD badges (experiment, event, mission) refreshed at most this often a second
 CRAFT_NAME = "Spacecraft"        # the body the Mission planner adds (mission_view.CRAFT)
 CRAFT_TRAIL = 400 * DAY          # its trail shows the last 400 days (a whole trip to Mars)
@@ -315,6 +318,13 @@ class WebView:
         # Where each panel shows progress and results: ids of boxes in web/index.html.
         self.evt_out, self.mis_plan_out, self.mis_out, self.ga_out = "evt-out", "mis-plan-out", "mis-out", "ga-out"
 
+        # Light curves (transits.py, loaded on first use): the running brightness meter, or None.
+        self.meter = None
+        self._crossing = None           # {"slow": days/s, "before": days/s} while a crossing plays in slow motion
+        self._light_points = []         # measurements not sent yet
+        self._light_time = None         # sim time of the last measurement
+        self._light_at = 0.0
+
         self._loop = None               # the server thread's asyncio loop
         self._clients = {}              # websocket -> {"frame": latest unsent bytes, "ready": asyncio.Event}
         self._texture_locks = {}
@@ -369,6 +379,8 @@ class WebView:
             "name": b.name,
             "label": self.labels.get(b.name, b.name),
             "radius": display_radius(b),
+            # True size at this system's distance scale, for the "Look from Earth" telescope.
+            "trueRadius": b.radius * self.distance_scale,
             "color": list(b.color),
             "star": bool(b.is_star),
             "craft": craft,                              # drawn as a little spacecraft, not a globe
@@ -411,6 +423,7 @@ class WebView:
             # panels for another star, and draws the comparison rings.
             "system": {"key": self.system["key"] if self.system else "solar",
                        "name": self.system["name"] if self.system else "Solar System",
+                       "toEarth": self._to_earth(),
                        "guides": [{"label": label, "radius": r} for label, r in self.guides],
                        # Where this system sits on the star map: the page adds it to every position.
                        "offset": next(s["pos"] for s in self.star_map
@@ -419,7 +432,15 @@ class WebView:
             "panels": self.panel_choices(),
             "outputs": self.outputs,
             "exp": self._exp_state(),
+            "light": self._light_state(),
         })
+
+    def _to_earth(self):
+        """Screen direction from another star toward Earth, for the telescope view (None at home)."""
+        if not self.system:
+            return None
+        import exoplanets
+        return [float(v) for v in to_screen_axes(exoplanets.earth_direction(self.system["key"]))]
 
     def panel_choices(self):
         """What the four sidebar panels offer (menus), and the live physics switches."""
@@ -492,6 +513,7 @@ class WebView:
             "predict": self._predict_event, "showme": self._watch_event,
             "relativity": self._set_relativity, "integrator": self._choose_integrator, "lab": self._run_lab,
             "mission": self._mission_button, "system": self._choose_system,
+            "lcreport": self._light_report, "lccrossing": self._show_crossing, "lclive": self._set_light_meter,
         }
         if cmd in panel:
             panel[cmd](msg)
@@ -509,11 +531,11 @@ class WebView:
             self._start_real_sky()
 
     # ------------------------------------------------------------ panel output
-    def _show(self, out, html):
+    def _show(self, out, text):
         """Put HTML in one of the page's output boxes (and remember it for pages that connect later)."""
-        if self.outputs.get(out) != html:
-            self.outputs[out] = html
-            self._broadcast(json.dumps({"type": "out", "id": out, "html": html}))
+        if self.outputs.get(out) != text:
+            self.outputs[out] = text
+            self._broadcast(json.dumps({"type": "out", "id": out, "html": text}))
 
     def _exp_state(self):
         """The experiment controls' values, so the page's sliders and texts match the physics."""
@@ -598,6 +620,10 @@ class WebView:
             self.sim.set_dt(self._normal_dt)
             self._fine_until = None
             self.watching = None
+            # A crossing is over: back to the speed from before it (unless you changed it meanwhile).
+            if self._crossing and self.days_per_second == self._crossing["slow"]:
+                self.days_per_second = self._crossing["before"]
+            self._crossing = None
 
     def _busy(self):
         return self._job is not None and not self._job["done"]
@@ -759,6 +785,114 @@ class WebView:
             return self._switch_to(sim, info)          # the system's description, shown in the panel
         self._start_job("Loading the planets from NASA's Exoplanet Archive...", work, "sys-out", done)
 
+    # ------------------------------------------------------------ light curves panel (transits.py)
+    def _light_state(self):
+        """What the page's live graph needs: on or off, and how deep the dips can get."""
+        m = self.meter
+        depths = [m.depth(k) for k in range(len(m.planets))] if m else []
+        return {"on": m is not None, "depth": max(depths, default=0.0)}
+
+    def _send_light_state(self, **extra):
+        self._broadcast(json.dumps({"type": "lightstate", **self._light_state(), **extra}))
+
+    def _light_report(self, _msg):
+        """The two-year report, in a separate process: the live view keeps running."""
+        if not self.system:
+            return
+        info = self.system
+        self._start_process_job("Following every planet for two years...", "transits", "report_html",
+                                {"hostname": info["key"], "date": self.start_date}, "lc-out",
+                                lambda report: report if self.system is info else " ")
+
+    def _set_light_meter(self, msg):
+        """The "Live light curve" box was ticked or unticked."""
+        if msg.get("value"):
+            self._with_meter(lambda: f"<span class='ss-note'>Watching {self._crossing_letters()} from Earth.</span>")
+        else:
+            self._stop_light_meter()
+            self._show("lc-live-out", "")
+
+    def _crossing_letters(self):
+        letters = [p[1] for p in self.meter.planets]
+        return ("planet " if len(letters) == 1 else "planets ") + ", ".join(letters)
+
+    def _stop_light_meter(self):
+        self.meter, self._light_points, self._light_time = None, [], None
+        self._send_light_state()
+
+    def _with_meter(self, then):
+        """
+        Run then() on the physics thread once the brightness meter is on. The
+        first time that needs NASA's list of which planets cross (a download,
+        then cached), so it's a background job. then() returns the panel's text.
+        """
+        if not self.system:
+            return
+        info = self.system
+
+        def work(_job):
+            import transits
+            return transits.transit_data(info["key"])
+
+        def done(nasa):
+            import exoplanets
+            import transits
+            if self.system is not info:          # you left for another star meanwhile
+                return " "
+            if not nasa:
+                self._stop_light_meter()         # unticks the box
+                return transits.none_seen(info["name"])
+            self.meter = transits.LightMeter(self.sim, exoplanets.earth_direction(info["key"]), nasa)
+            self._light_points, self._light_time = [], None
+            self._send_light_state(reset=True)
+            return then()
+        if not self._start_job("Asking NASA which planets cross their star...", work, "lc-live-out", done):
+            self._send_light_state()             # busy: the box goes back to how it was
+
+    def _show_crossing(self, msg):
+        """Skip ahead to a planet's next crossing and play it in slow motion."""
+        name = str(msg.get("name", ""))
+
+        def then():
+            import transits
+            if self.lab.active:
+                return ("<span class='ss-note'>An experiment is on, so this isn't the real system. "
+                        "Press &ldquo;Back to the real data&rdquo; first.</span>")
+            names = [self.sim.bodies[p[0]].name for p in self.meter.planets]
+            if name not in names:
+                return (f"<span class='ss-note'>NASA has never seen {html.escape(name)} cross its star: its orbit is "
+                        f"tilted so it misses, or nobody has caught it yet. Try {self._crossing_letters()}.</span>")
+            self.sim.set_dt(self._normal_dt)       # a previous crossing may have left tiny steps on
+            length = transits.skip_to_transit(self.sim, self.meter, names.index(name))
+            self._jump()
+            if length is None:
+                return "<span class='ss-note'>No crossing came: its orbit has changed too much.</span>"
+            before = self._crossing["before"] if self._crossing else self.days_per_second
+            # Small steps and slow motion until one crossing-length after its middle.
+            self.sim.set_dt(length / 300)
+            self._fine_until = self.sim.time + 2 * length
+            self.set_speed(max(length / DAY / CROSSING_SECONDS, 0.001))
+            self._crossing = {"slow": self.days_per_second, "before": before}
+            self.meter.last, self._light_points, self._light_time = None, [], None
+            self._send_light_state(reset=True, scope=True)
+            return (f"<span class='ss-note'><b>{html.escape(name)}</b> crosses for {length / 3600:.2f} hours, "
+                    f"slowed to about {CROSSING_SECONDS} seconds. No real telescope can show this picture: the star "
+                    "itself is only a dot of light, and all we see is the dip. (The picture sends every planet across the "
+                    "middle of the star; the graph uses the true height, from NASA.)</span>")
+        self._with_meter(then)
+
+    def _measure_light(self):
+        """Each physics frame: take the star's brightness, and send new measurements now and then."""
+        if self.meter is None or self.sim.time == self._light_time:
+            return
+        self._light_points += self.meter.measure(self.sim)
+        self._light_time = self.sim.time
+        now = time.perf_counter()
+        if now - self._light_at >= 1.0 / LIGHT_RATE:
+            self._light_at = now
+            points, self._light_points = self._light_points, []
+            self._broadcast(json.dumps({"type": "light", "generation": self.generation, "points": points}))
+
     def _switch_to(self, sim, info):
         """
         Replace the simulation being shown. Our Solar System is KEPT while you
@@ -770,7 +904,12 @@ class WebView:
             self._reset_experiment()
         self.mission = None
         self.watching = None
-        self._fine_until = None
+        if self._fine_until is not None:
+            self.sim.set_dt(self._normal_dt)      # our Solar System must not come back with tiny steps
+        self._fine_until = self._crossing = None
+        self.meter, self._light_points, self._light_time = None, [], None
+        for box in ("lc-out", "lc-live-out"):
+            self._show(box, "")
         self.time_debt = 0.0
         if self.system is None:
             self._home_speed = self.days_per_second
@@ -988,6 +1127,7 @@ class WebView:
             if self.mission:
                 self.mission.update()
             if self._clients:
+                self._measure_light()
                 self._send_badges()
             # NOTHING CHANGED, NOTHING SENT: while paused the bodies stand still (the
             # camera lives in the browser), so frames only go out when the simulated

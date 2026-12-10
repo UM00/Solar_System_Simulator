@@ -154,6 +154,7 @@
     <li class="sub"><a href="#s45">45. The project website (Astro)</a></li>
     <li class="tpart">Part XV: Other planetary systems</li>
     <li class="sub"><a href="#s46">46. Planets of other stars, from NASA's Exoplanet Archive</a></li>
+    <li class="sub"><a href="#s47">47. Light curves: finding planets by their shadow</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -264,7 +265,8 @@ python nasa_api.py                    # 6. try the NASA data module on its own
 python docs/build_docs.py             # 7. rebuild this guide
 python docs/build_readme.py           # 8. refresh README.md (GitHub does this on every push)
 python record_demo.py                 # 9. re-record the website's 3D demo (Section 45)
-python exoplanets.py TRAPPIST-1       # 10. another star's planets: load them from NASA and test (Section 46)</pre>
+python exoplanets.py TRAPPIST-1       # 10. another star's planets: load them from NASA and test (Section 46)
+python transits.py TRAPPIST-1         # 11. how that star dims as its planets cross it, next to NASA (Section 47)</pre>
 <p>What you can change lives in the <b>SETTINGS</b> block at the top of <code>main.py</code> (Appendix B shows its
 current contents): which planets, which moons, which asteroid searches, the time step and the animation speed.</p>
 </section>
@@ -998,7 +1000,8 @@ and velocity) and <code>propagate_mean_anomaly()</code> (move along the ellipse)
 <h3><code>nasa_api.py</code>: the adapter to NASA</h3>
 <p><code>list_moons</code>, <code>moon_physical_data</code>, <code>planet_gm_without_moons</code>, <code>query_small_bodies</code>,
 <code>query_orbital_elements</code> (thousands of orbits in one request, for the belt), <code>count_small_bodies</code>, <code>lookup</code>,
-and <code>exoplanet_system</code> (every planet of another star, from NASA's Exoplanet Archive, Section 46). Uses only Python's standard library: <code>urllib</code> to download,
+and <code>exoplanet_system</code> (every planet of another star, from NASA's Exoplanet Archive, Section 46), plus
+<code>exoplanet_transits</code> (how each one dims its star, Section 47). Uses only Python's standard library: <code>urllib</code> to download,
 <code>json</code>, and a small <code>HTMLParser</code> subclass to read JPL's tables. Run <code>python nasa_api.py</code> for a demo.</p>
 
 <h3><code>simulation.py</code>: the manager</h3>
@@ -1079,6 +1082,11 @@ laws (Section 46). <code>SYSTEMS</code> is the list offered in the web view; <co
 <code>time_step</code> picks 1/200 of the fastest orbit, <code>zoom_for</code> and <code>comparison_rings</code> decide how big to draw it.
 <code>SKY</code>, <code>sky_direction</code> and <code>star_map</code> place every system on the star map in its real direction.
 <code>python exoplanets.py TRAPPIST-1 --orbits 100</code> loads a system and runs a stability test.</p>
+
+<h3><code>transits.py</code> and <code>web/light.js</code>: light curves</h3>
+<p>How a star dims when its planets cross it (Section 47). <code>LightMeter</code> measures the brightness in a running simulation,
+<code>skip_to_transit</code> runs ahead to a planet's next crossing, <code>analyse</code> and <code>report_html</code> make the two-year report, and
+<code>timing_shifts</code> finds crossings that come early or late. <code>light.js</code> draws the live graph and the view from Earth.</p>
 
 <h3><code>menus.py</code>: the sidebar's menu choices</h3>
 <p>The Mars trips, the real flybys and the Physics lab's runs, written out once for both views. They live in their own tiny file so that
@@ -2253,8 +2261,8 @@ moment the planet was seen crossing its star.</p>
   The panel shows our <i>a</i> next to NASA's as a check. For TRAPPIST-1 they agree to four decimal places. For Kepler-186 they
   don't: NASA lists <i>a</i> = 0.0343 AU for planet b, but its own year and star mass give 0.0378 AU. The table mixes numbers from
   different papers, and the orbit sizes came from an older estimate of the star's mass.</li>
-  <li><b>Where on the orbit today.</b> At a transit the planet is exactly between its star and Earth. We put Earth's direction along +y,
-  so at the listed transit the planet's angle is 90°. The angle from the orbit's closest point is then 90° minus ω (NASA's
+  <li><b>Where on the orbit today.</b> At a transit the planet is exactly between its star and Earth. We count angles so that Earth lies at 90°,
+  so at the listed transit the planet's angle is 90° (the whole system is then turned to face our Sun, Section 47). The angle from the orbit's closest point is then 90° minus ω (NASA's
   "argument of periastron"). Kepler's equation (Section 7) turns that into the <b>mean anomaly</b>, the angle that grows evenly with
   time. Add 360° × (days since the transit ÷ year) and you have where it is on 1 January 2026. Thousands of orbits have passed since
   the transit, so a small error in the year adds up; for TRAPPIST-1 it amounts to minutes. A planet with no transit time (found by the wobble)
@@ -2350,6 +2358,93 @@ lab, a Mars launch, the Juno replay) and the website's demo still pass. The othe
 (<code>python main.py --viewer web</code>), not the classic VPython view. A second test flew the camera close to TRAPPIST-1 (it loaded
 and the camera stayed where it was), picked 55 Cancri in the menu (it loaded and the camera flew there), and flew back to the Sun (the
 Solar System came back with all 81 bodies), without an error.</p>
+
+<h2 id="s47">47. Light curves: finding planets by their shadow</h2>
+<p>Nobody can see TRAPPIST-1's planets. So how do we know they're there? Because their star <b>blinks</b>. When a planet passes in front of
+its star, seen from Earth, it blocks a little of the light. Measure the star's brightness again and again and draw it against time, and you get
+a <b>light curve</b>: a flat line with a small dip at each crossing (a <b>transit</b>). Most of the planets we know were found this way.
+Visit another star and open the <b>Light curves</b> panel to watch it happen.</p>
+
+<img src="../images/transit_view.jpg" alt="TRAPPIST-1 e crossing its star, and the dip in the light curve" style="width:150mm">
+<p class="muted">TRAPPIST-1 e crossing its star, drawn at true size. The graph at the bottom shows the star 0.5% dimmer.</p>
+
+<h3>What a dip tells you</h3>
+<ul>
+  <li><b>How deep: the planet's size.</b> Star and planet look like two flat discs. A disc's area grows with its radius <i>squared</i>, so the
+  missing light is (planet's radius ÷ star's radius)². A planet a tenth as wide as its star hides 1% of it. Earth crossing the Sun would
+  hide (6,371 ÷ 695,700)² = 0.008%. TRAPPIST-1 is a tiny star, so its Earth-sized planets make dips up to 90 times deeper. That
+  is why they could be found.</li>
+  <li><b>How often: the planet's year.</b> One dip per orbit.</li>
+  <li><b>How long: the planet's speed</b>, and whether it crosses the middle of the star or only clips its edge. The height of the crossing is
+  called the <b>impact parameter</b>: 0 is the middle, 1 the edge.</li>
+  <li><b>How punctual: whether it has neighbours.</b> A planet alone crosses like clockwork. Other planets tug it ahead or hold it back, so its
+  crossings come early or late: <b>transit timing variations</b>.</li>
+</ul>
+
+<h3>Using the panel</h3>
+<ul>
+  <li><b>Show the next crossing</b> runs time ahead to the chosen planet's next crossing, moves you to the view from Earth, and plays the
+  crossing in about 8 seconds with the graph running. Then the speed goes back to what it was. Press Esc to leave the telescope.</li>
+  <li><b>Live light curve</b> draws the graph while you fly around. If time runs too fast to catch the dips, it says so.</li>
+  <li><b>Look from Earth</b> is an impossibly good telescope. Elsewhere planets are drawn enlarged so you can find them; here every
+  body has its true size, or a 1% dip would look like an eclipse. The camera stands 20 times farther out than the last planet, because
+  from close by a planet in front of its star would look too big. No real telescope could show this picture.</li>
+  <li><b>Two-year report</b> follows every planet for two simulated years and puts our numbers next to NASA's.</li>
+</ul>
+
+<h3>How it's computed</h3>
+<p><code>transits.LightMeter</code> knows the direction to Earth, so it splits each planet's place into how far it is <i>in front of</i> the star and
+how far <i>to the side</i>. If it's in front and the two discs overlap, the overlapping area is the missing light. Two overlapping circles have an
+exact formula (two circle slices minus a kite shape), so nothing is approximated there.</p>
+<p>A crossing lasts about an hour and a time step is about ten minutes, so a dip drawn only at the steps would be jagged. Between two steps we know the
+position <i>and</i> the speed at both ends, and there is exactly one smooth cubic curve that fits all four: a <b>Hermite curve</b>. It gives the
+planet's place every two minutes or finer without extra physics steps.</p>
+<p>In Section 46 the planets were placed as if Earth lay in a fixed direction. Now each system is turned so that its crossings really do face our
+Sun on the star map (<code>exoplanets.earth_direction</code>).</p>
+
+<h3>Our dips next to NASA's</h3>
+<p><code>python transits.py TRAPPIST-1</code> prints this for any star. Two simulated years from 1 January 2026:</p>
+<table>
+  <tr><th>Planet</th><th>Dip, ours / NASA (%)</th><th>Crossing, ours / NASA (hours)</th><th>Largest shift (minutes)</th></tr>
+  <tr><td>TRAPPIST-1 b</td><td>0.735 / 0.738</td><td>0.60 / 0.60</td><td>5.1</td></tr>
+  <tr><td>c</td><td>0.710 / 0.712</td><td>0.70 / 0.70</td><td>15.1</td></tr>
+  <tr><td>d</td><td>0.366 / 0.368</td><td>0.81 / 0.81</td><td>122.8</td></tr>
+  <tr><td>e</td><td>0.500 / 0.501</td><td>0.92 / 0.93</td><td>85.2</td></tr>
+  <tr><td>f</td><td>0.645 / 0.646</td><td>1.04 / 1.05</td><td>107.4</td></tr>
+  <tr><td>g</td><td>0.752 / 0.755</td><td>1.14 / 1.14</td><td>121.4</td></tr>
+  <tr><td>h</td><td>0.336 / 0.338</td><td>1.27 / 1.27</td><td>135.0</td></tr>
+</table>
+<p>What do these numbers prove? Be careful here:</p>
+<ul>
+  <li>The <b>dips</b> are partly a circle. NASA worked out each planet's size <i>from</i> its dip, and we work the dip out from the size. Agreement
+  shows our geometry is right; it isn't a prediction.</li>
+  <li>The <b>crossing times</b> are a better test: they depend on the planet's speed, which comes from our gravity.</li>
+  <li>The <b>shifts</b> are the real physics. Nobody typed them in; they come from the planets pulling on each other. NASA marks all seven planets as
+  having seen such shifts. The exact minutes shouldn't be trusted, because they depend on starting orbits known only roughly.</li>
+</ul>
+<p>Other stars agree less well. Kepler-11's dips come out up to about 20% shallower than NASA's: the archive mixes numbers from different papers, and
+real stars look darker toward their edge (<b>limb darkening</b>), which we leave out. And our TOI-700 shows shifts of up to 110 minutes where
+NASA has marked none. We'd trust NASA: the orbit shapes we start from are probably off.</p>
+
+<h3>A control experiment caught a mistake</h3>
+<p>If the shifts come from the planets' pulls, then switching those pulls off must make them vanish. That is a <b>control</b>: change only the one thing
+you think is the cause. The first time, they did <i>not</i> vanish. 55 Cancri e still shifted by about 2.5 minutes, as much as with the pulls on, so its
+"discovery" was fake.</p>
+<p>The culprit was velocity Verlet. It keeps energy steady, but it very slowly turns a stretched orbit round, and over 1,000 orbits in two
+years that moved the crossings. The report now uses <b>Yoshida's</b> 4th-order method (Section 38). With the pulls off the largest
+shift in any system is now 0.001 seconds or less, and 55 Cancri e's shift is gone. The live view still uses Verlet, where the effect is far too small to
+see.</p>
+
+<h3>What's simplified</h3>
+<ul>
+  <li>The star is an evenly bright disc, with no spots and no limb darkening, so real dips have rounder bottoms.</li>
+  <li>The picture sends every planet across the middle of the star, because our orbits lie in one flat plane. The graph and the report use the true
+  height from NASA. Stars far above or below the plane of Earth's orbit really see us at a slant, which the picture ignores.</li>
+  <li>Planets NASA has never seen crossing make no dip. Proxima Centauri's and 51 Pegasi's never do, seen from here: they were found by their star's
+  wobble. Most planets' orbits are tilted so that they miss their star, so for each one we see crossing, many more go unseen.</li>
+</ul>
+<p>Tested in a headless browser: the live graph, crossings of TRAPPIST-1 e and h (their dips matched NASA's to within 0.002 percentage points),
+the telescope and back, a planet that never crosses, the report, reloading the page, and changing stars.</p>
 </section>
 
 <!-- ============================== APPENDICES ============================== -->
@@ -2371,6 +2466,10 @@ Private helpers (names starting with "_") are left out.</p>
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-10</td><td>Light curves: a new panel round other stars shows the star dimming as a planet crosses it (live graph, the next
+  crossing in slow motion, a true-size view from Earth, a two-year report next to NASA's). New <code>transits.py</code> and
+  <code>web/light.js</code>; <code>nasa_api.exoplanet_transits</code>; <code>exoplanets.earth_direction</code> turns each system so its transits
+  face our Sun. Very slow speeds are shown in hours. New Section 47; Sections 3, 26, 46 and the contents updated.</td></tr>
   <tr><td>2026-12-09</td><td>The star map: the other planetary systems are now distant, labelled stars in the same 3D space as the Solar
   System, in their real directions (right ascension and declination from NASA's archive, turned from the equator to the ecliptic) at
   shortened distances (<code>scene_scale.star_map_distance</code>, a logarithm: Proxima 3,000 units, Kepler-11 11,090). Flying close to

@@ -77,7 +77,17 @@ details.panel.mis { --tint: 252, 129, 129; }
 details.panel.sys { --tint: 143, 184, 255; }
 /* Round another star: the panels about OUR Solar System step aside (app.js sets data-system). */
 body:not([data-system="solar"]) details.panel.evt, body:not([data-system="solar"]) details.panel.mis { display: none; }
-body[data-system="solar"] .only-other { display: none; }
+body[data-system="solar"] .only-other, body[data-system="solar"] details.panel.lc { display: none; }
+details.panel.lc { --tint: 255, 217, 168; }
+#light { position: fixed; left: 16px; bottom: 16px; width: min(620px, calc(100vw - 32px)); z-index: 1; padding: 8px 12px;
+         border-radius: 12px; border: 1px solid var(--edge); background: var(--glass); }
+#light[hidden], #scope[hidden] { display: none; }
+.light-head { display: flex; justify-content: space-between; color: #ffd9a8; }
+#light-now { font-variant-numeric: tabular-nums; color: var(--text); }
+#light-graph { display: block; width: 100%; height: 150px; margin-top: 4px; }
+#scope { position: fixed; top: 110px; left: 16px; z-index: 1; padding: 6px 10px; border-radius: 10px; font-size: 12px;
+         border: 1px solid var(--edge); background: var(--glass); }
+#scope button { padding: 2px 8px; margin-left: 8px; }
 .ss-exo { font-size: 11px; }
 .ss-exo th, .ss-exo td { padding: 2px 3px; text-align: right; }
 .ss-exo td:first-child { text-align: left; font-weight: 600; }

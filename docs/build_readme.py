@@ -47,7 +47,7 @@ VALIDATION = ROOT / "docs" / "validation.json"
 LAYERS = {
     "Entry points": ["main", "check_accuracy", "record_demo"],
     "NASA data": ["nasa_api", "data_sources", "orbital_elements", "exoplanets"],
-    "Physics engine": ["body", "physics", "integrator", "simulation", "experiments", "events", "physics_lab", "mission_planner", "gravity_assist"],
+    "Physics engine": ["body", "physics", "integrator", "simulation", "experiments", "events", "physics_lab", "mission_planner", "gravity_assist", "transits"],
     "3D view": ["visualize", "camera", "trails", "starfield", "realsky", "swarm_view", "rings", "ui_theme", "mission_view",
                 "scene_scale", "web_view", "menus"],
 }

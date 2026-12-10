@@ -28,6 +28,7 @@ This file hides those differences behind plain Python functions:
     query_orbital_elements("MBA")     -> orbits of the N biggest main-belt asteroids
     lookup("Halley")                  -> what NASA calls this object, and its IDs
     exoplanet_system("TRAPPIST-1")    -> the planets of another star (Exoplanet Archive)
+    exoplanet_transits("TRAPPIST-1")  -> how each one dims its star as it crosses
 
 The rest of the project never needs to know which website an answer came
 from. This is called an ADAPTER: if NASA changes a format one day, you fix
@@ -457,6 +458,24 @@ def exoplanet_system(hostname, refresh=False):
     """
     safe = hostname.replace("'", "''")      # a quote inside the name must be doubled in ADQL
     query = (f"select {','.join(_EXOPLANET_COLUMNS)} from pscomppars "
+             f"where hostname = '{safe}' order by pl_orbper")
+    return _fetch_json(EXOPLANET_API, {"query": query, "format": "json"}, refresh)
+
+
+_TRANSIT_COLUMNS = [
+    "pl_letter", "pl_orbper", "pl_tranmid",
+    "tran_flag",     # 1 = seen crossing its star
+    "ttv_flag",      # 1 = its crossings come early or late (other planets pull on it)
+    "pl_trandep",    # how much the star dims, percent
+    "pl_trandur",    # how long a crossing lasts, hours
+    "pl_imppar",     # impact parameter: crosses the middle of the star (0) or its edge (1)
+]
+
+
+def exoplanet_transits(hostname, refresh=False):
+    """NASA's measurements of each planet's crossings in front of its star (transits.py), one dict per planet."""
+    safe = hostname.replace("'", "''")
+    query = (f"select {','.join(_TRANSIT_COLUMNS)} from pscomppars "
              f"where hostname = '{safe}' order by pl_orbper")
     return _fetch_json(EXOPLANET_API, {"query": query, "format": "json"}, refresh)
 

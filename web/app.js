@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { FlyCamera } from './camera.js';
 import { Trails } from './trails.js';
 import { SolarBodies, srgb } from './bodies.js';
+import { LightGraph, Telescope } from './light.js';
 import { dotMaterial, loadTexture, setAnisotropy, starMarker, starMaterial } from './looks.js';
 
 const FRAME_HEADER = 6;          // time, days/s, paused, body count, asteroid count, generation (see web_view.frame_message)
@@ -84,6 +85,10 @@ const solar = new SolarBodies(scene, trails, document.getElementById('labels'), 
 const bodies = solar.bodies;     // name -> body
 const order = solar.order;       // bodies in the order of the frame's numbers
 
+// Light curves (light.js): the live brightness graph, and the view from Earth.
+const lightGraph = new LightGraph(document.getElementById('light'));
+const scope = new Telescope(camera, solar, () => [...markers.map((m) => m.sprite), trails.group, guides]);
+
 function buildScene(init) {
   startDate = new Date(init.startDate + 'Z');
   daysPerSecond = init.daysPerSecond;
@@ -128,6 +133,8 @@ function resetScene() {
   $('swarm-boxes').innerHTML = '';
   const follow = $('follow');
   while (follow.options.length > 1) follow.remove(1);      // keep "(free flight)"
+  setScope(false);
+  lightState({ on: false });
   fly.stopFollowing();
   following = null;
   latest = lastApplied = null;
@@ -165,7 +172,7 @@ const guidePoint = new THREE.Vector3();
 function placeGuideLabels() {
   for (const el of guideLabels) {
     guidePoint.copy(el.anchor).project(camera);
-    const show = solar.labelsOn && guidePoint.z < 1 && Math.abs(guidePoint.x) < 1 && Math.abs(guidePoint.y) < 1;
+    const show = solar.labelsOn && !scope.on && guidePoint.z < 1 && Math.abs(guidePoint.x) < 1 && Math.abs(guidePoint.y) < 1;
     el.style.display = show ? '' : 'none';
     if (show) el.style.transform = `translate(${((guidePoint.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - guidePoint.y) / 2 * innerHeight).toFixed(1)}px)`;
   }
@@ -216,7 +223,7 @@ function buildStarMap(list) {
 }
 function placeMarkerLabels() {
   for (const m of markers) {
-    let show = m.visible && solar.labelsOn;
+    let show = m.visible && solar.labelsOn && !scope.on;
     if (show) {
       guidePoint.copy(m.pos).project(camera);
       show = guidePoint.z < 1 && Math.abs(guidePoint.x) < 1 && Math.abs(guidePoint.y) < 1;
@@ -389,20 +396,26 @@ function followBody(name) {
   if (!b) return;
   following = name;
   $('follow').value = name;
+  setScope(false);
   fly.follow(b);
+}
+
+// "0.50 days/s", but "0.08 hours/s" during a crossing in slow motion.
+function speedText(per) {
+  return daysPerSecond < 0.05 ? `${(24 * daysPerSecond).toFixed(2)} hours${per}` : `${daysPerSecond.toFixed(2)} days${per}`;
 }
 
 function syncControls() {
   $('pause').textContent = paused ? 'Play' : 'Pause';
   $('speed').value = Math.log10(daysPerSecond);
-  $('speed-text').textContent = `${daysPerSecond.toFixed(2)} days / second`;
+  $('speed-text').textContent = speedText(' / second');
 }
 
 function updateHud() {
   if (!startDate) return;
   const now = new Date(startDate.getTime() + simTime * 1000);
   $('hud-date').textContent = now.toISOString().slice(0, 16).replace('T', ' ');
-  const state = paused ? '❚❚ Paused' : `▶ ${daysPerSecond.toFixed(2)} days/s`;
+  const state = paused ? '❚❚ Paused' : `▶ ${speedText('/s')}`;
   const name = following && bodies.get(following) ? bodies.get(following).label.textContent : following;
   const where = system.key === 'solar' ? '' : `<b>${system.name}</b> &nbsp;·&nbsp; `;
   const loading = arriving ? ` &nbsp;·&nbsp; arriving at <b>${arriving.name}</b>: loading its planets...` : '';
@@ -414,13 +427,13 @@ $('pause').onclick = () => { paused = !paused; send({ cmd: 'pause', value: pause
 $('speed').oninput = (e) => {
   daysPerSecond = 10 ** Number(e.target.value);
   send({ cmd: 'speed', value: daysPerSecond });
-  $('speed-text').textContent = `${daysPerSecond.toFixed(2)} days / second`;
+  $('speed-text').textContent = speedText(' / second');
 };
 $('follow').onchange = (e) => {
   if (e.target.value) followBody(e.target.value);
   else { fly.stopFollowing(); following = null; }
 };
-$('home').onclick = () => { $('follow').value = ''; following = null; fly.goHome(); };
+$('home').onclick = () => { setScope(false); $('follow').value = ''; following = null; fly.goHome(); };
 $('flight').oninput = (e) => { fly.speedFactor = 10 ** Number(e.target.value); $('flight-text').textContent = `${fly.speedFactor.toFixed(1)}×`; };
 $('glide').oninput = (e) => { fly.glide = Number(e.target.value); $('glide-text').textContent = `${fly.glide.toFixed(2)} s`; };
 $('trails').onchange = (e) => trails.setVisible(e.target.checked);
@@ -473,6 +486,10 @@ function buildPanels(init) {
   $('exp-body').innerHTML = '';                      // another star system has other bodies
   fillSelect('exp-body', p.expBodies, p.expBodies);
   showExp(init.exp);
+  $('lc-planet').innerHTML = '';
+  const planets = init.bodies.filter((b) => !b.star).map((b) => b.name);
+  if (init.system.key !== 'solar') fillSelect('lc-planet', planets, planets);
+  lightState(init.light);
   if (!panelsBuilt) {
     panelsBuilt = true;
     fillSelect('system', p.systems.map((x) => x[1]), p.systems.map((x) => x[0]));
@@ -526,11 +543,29 @@ for (const b of document.querySelectorAll('[data-how]')) b.onclick = () => send(
 // Picking a system in the menu = travel there: it loads, then the camera flies to it.
 $('system').onchange = (e) => {
   const m = markers.find((x) => x.key === e.target.value);
-  if (e.target.value === system.key) { fitHome('fly'); return; }   // already here: back to its overview
+  if (e.target.value === system.key) { setScope(false); fitHome('fly'); return; }   // already here: back to its overview
   travelTo = e.target.value;
   if (m && m.key !== system.key) arriving = { key: m.key, name: m.key === 'solar' ? 'the Solar System' : m.name, since: performance.now() };
   send({ cmd: 'system', key: e.target.value });
 };
+// Light curves
+$('lc-report').onclick = () => send({ cmd: 'lcreport' });
+$('lc-crossing').onclick = () => send({ cmd: 'lccrossing', name: $('lc-planet').value });
+$('lc-live').onchange = (e) => send({ cmd: 'lclive', value: e.target.checked });
+$('lc-scope').onchange = (e) => setScope(e.target.checked);
+$('scope-exit').onclick = () => setScope(false);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') setScope(false); });
+function setScope(on) {
+  if (on && system.toEarth) scope.enter(system.toEarth);
+  else scope.leave();
+  $('scope').hidden = !scope.on;
+  $('lc-scope').checked = scope.on;
+}
+function lightState(s) {
+  lightGraph.set(s, system.name);
+  $('lc-live').checked = s.on;
+  if (s.scope) setScope(true);
+}
 // Real events
 $('predict').onclick = () => send({ cmd: 'predict', index: Number($('event').value) });
 $('showme').onclick = () => send({ cmd: 'showme', index: Number($('event').value) });
@@ -573,6 +608,8 @@ socket.onmessage = (e) => {
     else if (msg.type === 'out') showOut(msg.id, msg.html);
     else if (msg.type === 'exp') showExp(msg);
     else if (msg.type === 'badges') showBadges(msg);
+    else if (msg.type === 'lightstate') lightState(msg);
+    else if (msg.type === 'light') { if (msg.generation === generation) lightGraph.add(msg.points); }
     else if (msg.type === 'jump') trails.clear();
     else if (msg.type === 'follow') followBody(msg.name);
     else if (msg.type === 'addbody') { solar.add(msg.body); flyTargets = null; }
@@ -613,8 +650,12 @@ function frame(now) {
   }
   if (order.length) {
     if (!flyTargets) flyTargets = order.concat(markers);
-    fly.update(dt, flyTargets);
-    checkApproach(now);
+    if (scope.on) scope.aim();         // at the telescope, the flying controls rest
+    else {
+      fly.update(dt, flyTargets);
+      checkApproach(now);
+    }
+    lightGraph.draw(simTime, daysPerSecond);
     sky.position.copy(camera.position);
     if (realSky) realSky.stars.material.uniforms.pxPerRad.value =
       renderer.domElement.height / THREE.MathUtils.degToRad(camera.fov);   // star sizes are angles
@@ -630,7 +671,7 @@ requestAnimationFrame(frame);
 
 // For automated tests: a small read-only peek at the state.
 window.__solar = {
-  bodies, camera, fly, markers, get system() { return system.key; }, get arriving() { return arriving; },
+  bodies, camera, fly, markers, scope, lightGraph, get system() { return system.key; }, get arriving() { return arriving; },
   get simTime() { return simTime; }, get following() { return following; },
   realSkyPicture: () => !!(realSky && realSky.glowSphere.material.map),
 };

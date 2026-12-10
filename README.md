@@ -12,7 +12,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
-**28 Python files · 8,721 lines**, most of them comments explaining the physics for beginners.
+**29 Python files · 9,301 lines**, most of them comments explaining the physics for beginners.
 <!-- /AUTO:STATS -->
 
 ---
@@ -30,6 +30,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | 🚀 **Free-flying camera** | Spaceship-style controls with inertia, follow any body, smooth flights |
 | 🧪 **What-if experiments** | Change any body's mass, its speed, or the strength of gravity itself, or pick a preset ("what if Earth stopped?"): adaptive time steps and momentum-conserving collisions keep the results honest |
 | 🌌 **Other star systems** | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**, in the web view: distant stars in their real sky directions; fly to one and its planets load (orbits from Kepler's third law, positions from transit times, the same Newtonian physics), with our own planets' orbits drawn alongside for scale |
+| 📉 **Light curves** | watch another star dim as a planet crosses in front of it, the way most planets are found: a live brightness graph, a true-size view from Earth, and a two-year report next to NASA's numbers (TRAPPIST-1's dips agree to within 0.004 percentage points) |
 | ✅ **Self-checking** | `check_accuracy.py` measures energy conservation and compares against NASA |
 | 📘 **A 40+ page guide** | [`docs/Solar_System_Simulator_Guide.pdf`](docs/Solar_System_Simulator_Guide.pdf) explains all the physics and code for beginners |
 
@@ -95,6 +96,7 @@ flowchart LR
         physics_lab["physics_lab.py"]
         mission_planner["mission_planner.py"]
         gravity_assist["gravity_assist.py"]
+        transits["transits.py"]
     end
     subgraph layer_3D_view["3D view"]
         visualize["visualize.py"]
@@ -164,6 +166,11 @@ flowchart LR
     simulation --> physics
     trails --> data_sources
     trails --> physics
+    transits --> data_sources
+    transits --> exoplanets
+    transits --> integrator
+    transits --> nasa_api
+    transits --> simulation
     visualize --> body
     visualize --> camera
     visualize --> data_sources
@@ -192,6 +199,7 @@ flowchart LR
     web_view --> realsky
     web_view --> scene_scale
     web_view --> simulation
+    web_view --> transits
     classDef nasa fill:#fdf3e2,stroke:#a3640b
     class NASA nasa
 ```
@@ -292,7 +300,7 @@ VIEWER = "vpython"
 | [`check_accuracy.py`](check_accuracy.py) | is the simulator right? Measure it, don't eyeball it. | 119 |
 | [`data_sources.py`](data_sources.py) | real data from NASA, turned into Body objects. | 623 |
 | [`events.py`](events.py) | predict REAL astronomical events with our simulation and check | 356 |
-| [`exoplanets.py`](exoplanets.py) | other stars' planets, from NASA's Exoplanet Archive, as Bodies. | 375 |
+| [`exoplanets.py`](exoplanets.py) | other stars' planets, from NASA's Exoplanet Archive, as Bodies. | 393 |
 | [`experiments.py`](experiments.py) | the "what if?" laboratory. | 300 |
 | [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
@@ -300,7 +308,7 @@ VIEWER = "vpython"
 | [`menus.py`](menus.py) | the choices shown in the sidebar menus, shared by both 3D views | 25 |
 | [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
 | [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
-| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 483 |
+| [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 502 |
 | [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a | 122 |
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
@@ -312,9 +320,10 @@ VIEWER = "vpython"
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
 | [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
 | [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
+| [`transits.py`](transits.py) | light curves: how a star dims when its planets cross in front of it. | 403 |
 | [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
 | [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1130 |
-| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1123 |
+| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1263 |
 <!-- /AUTO:MODULES -->
 
 ## 🔄 This README updates itself

@@ -1,0 +1,18 @@
+[
+{"pl_letter": "d",
+"pl_orbper": 5.12338000000,
+"pl_tranmid": null,
+"tran_flag": 0,
+"ttv_flag": 0,
+"pl_trandep": null,
+"pl_trandur": null,
+"pl_imppar": null},
+{"pl_letter": "b",
+"pl_orbper": 11.18465000000,
+"pl_tranmid": 2457897.90000000,
+"tran_flag": 0,
+"ttv_flag": 0,
+"pl_trandep": null,
+"pl_trandur": null,
+"pl_imppar": null}
+]

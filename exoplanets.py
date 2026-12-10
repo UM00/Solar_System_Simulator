@@ -27,9 +27,10 @@ HOW THE NUMBERS BECOME A STARTING POINT
    computing a from P keeps every planet's year exactly right for OUR
    physics. NASA's own a is shown alongside as a check.
 3. Where on its orbit each planet is on our start date: at a transit the
-   planet is exactly between its star and Earth. We put Earth's direction
-   along +y, so at a transit the planet's angle is 90 degrees: true anomaly
-   f = 90 deg - w. Kepler's equation turns that into a "mean anomaly", which
+   planet is exactly between its star and Earth. Angles are counted so that
+   Earth lies at 90 degrees, so at a transit the true anomaly is
+   f = 90 deg - w. The whole orbit is then swung round (earth_direction) so
+   that "toward Earth" really is toward the Sun on the star map. Kepler's equation turns that into a "mean anomaly", which
    grows evenly with time: M(date) = M(transit) + 2 pi (date - transit) / P.
    Thousands of orbits have passed since the transit NASA lists, so a tiny
    error in P adds up; for TRAPPIST-1 it's minutes, a sliver of an orbit.
@@ -122,6 +123,21 @@ def sky_direction(ra_deg, dec_deg):
     x, y, z = math.cos(d) * math.cos(a), math.cos(d) * math.sin(a), math.sin(d)
     c, s = math.cos(OBLIQUITY), math.sin(OBLIQUITY)
     return np.array([x, y * c + z * s, -y * s + z * c])
+
+
+def earth_direction(hostname):
+    """
+    The unit vector from another star toward us, flattened onto the plane its
+    planets are drawn in (z = 0). It's the reverse of the star's direction in
+    our sky, so from TRAPPIST-1 it points at the Sun on the star map. Flattened,
+    because we draw every system lying flat: a star far above or below the
+    ecliptic (TOI-700, say) really sees us at a slant.
+    """
+    if hostname not in SKY:
+        return np.array([0.0, 1.0, 0.0])
+    d = -sky_direction(*SKY[hostname][:2])
+    d[2] = 0.0
+    return d / np.linalg.norm(d)
 
 
 def star_map():
@@ -217,6 +233,8 @@ def build_exo_system(hostname, date, refresh=False):
                 radius=r_star * SUN_RADIUS, color=star_color(teff), is_star=True)
 
     jd_start = julian_date(date)
+    earth = earth_direction(hostname)
+    swing = math.atan2(earth[1], earth[0]) - math.pi / 2     # turns "90 degrees" into "toward Earth"
     bodies, planets = [star], []
     for k, row in enumerate(rows):
         period_days = row.get("pl_orbper")
@@ -239,7 +257,7 @@ def build_exo_system(hostname, date, refresh=False):
         else:
             M = GOLDEN_ANGLE * k                                     # unknown: spread them out
             phase_known = False
-        pos, vel = elements_to_state(np.array([a]), np.array([e]), np.array([0.0]), np.array([0.0]),
+        pos, vel = elements_to_state(np.array([a]), np.array([e]), np.array([0.0]), np.array([swing]),
                                      np.array([w]), np.array([M]), mu)
         name = f"{shown} {row.get('pl_letter') or k + 1}"
         bodies.append(Body(name=name, mass=gm_planet / G, position=pos[0], velocity=vel[0],
