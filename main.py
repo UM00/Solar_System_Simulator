@@ -74,7 +74,7 @@ DT_HOURS = 1.0              # largest time step allowed. Made smaller automatica
 DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
 
 # Which 3D view: "vpython" (the classic view, all panels) or "web" (the new
-# Three.js view in web/, being built up in phases). The command line wins:
+# Three.js view in web/, also all panels plus other stars). The command line wins:
 #     python main.py --viewer web
 VIEWER = "vpython"
 # ===========================================================================

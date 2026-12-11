@@ -63,8 +63,10 @@ def modules():
 def module_info(path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
     doc = ast.get_docstring(tree) or ""
-    summary = doc.strip().splitlines()[0] if doc.strip() else ""
-    summary = re.sub(rf"^{re.escape(path.name)}\s*[-:]\s*", "", summary)   # "x.py - text" -> "text"
+    # The docstring's first SENTENCE (it often runs over several lines).
+    first = " ".join(doc.strip().split("\n\n")[0].split())
+    summary = re.sub(rf"^{re.escape(path.name)}\s*[-:]\s*", "", first)   # "x.py - text" -> "text"
+    summary = re.split(r"(?<=[.!])\s+(?=[A-Z])", summary)[0]
     imports = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

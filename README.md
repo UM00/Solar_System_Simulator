@@ -29,18 +29,26 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | 🧭 **Real spin axes** | Every planet's axis from NASA pole data; reproduces Saturn's 2025 ring-plane crossings to within 0.04° |
 | 🚀 **Free-flying camera** | Spaceship-style controls with inertia, follow any body, smooth flights |
 | 🧪 **What-if experiments** | Change any body's mass, its speed, or the strength of gravity itself, or pick a preset ("what if Earth stopped?"): adaptive time steps and momentum-conserving collisions keep the results honest |
-| 🌌 **Other star systems** | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**, in the web view: distant stars in their real sky directions; fly to one and its planets load (orbits from Kepler's third law, positions from transit times, the same Newtonian physics), with our own planets' orbits drawn alongside for scale |
-| 📉 **Light curves** | watch another star dim as a planet crosses in front of it, the way most planets are found: a live brightness graph, a true-size view from Earth, and a two-year report next to NASA's numbers (TRAPPIST-1's dips agree to within 0.004 percentage points) |
+| 🔭 **Real events** | Predicts eclipses and the 2029 Apophis flyby from NASA's January 2026 positions, then compares with NASA: all four eclipses come out within 35 seconds |
+| 🧮 **Physics lab** | Newton against Einstein for Mercury's orbit (our relativity gives 42.8″ per century, theory says 43.0″), four integrators raced against each other, and the butterfly effect |
+| 🛰️ **Mission planner** | Plan a 2026 trip to Mars with a porkchop plot (60,551 possible trips), fly it in 3D, and replay the real Juno and New Horizons gravity assists |
+| 🌠 **The real sky** | NASA's Milky Way and the 9,096 stars of the Yale Bright Star Catalogue, each where it really is |
+| 🌌 **Other star systems** (web view) | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**: distant stars in their real sky directions; fly to one and its planets load (orbits from Kepler's third law, positions from transit times, the same Newtonian physics), with our own planets' orbits drawn alongside for scale |
+| 📉 **Light curves** (web view) | Watch another star dim as a planet crosses in front of it, the way most planets are found: a live brightness graph, a true-size view from Earth, and a two-year report next to NASA's numbers (TRAPPIST-1's dips agree to within 0.004 percentage points) |
 | ✅ **Self-checking** | `check_accuracy.py` measures energy conservation and compares against NASA |
-| 📘 **A 40+ page guide** | [`docs/Solar_System_Simulator_Guide.pdf`](docs/Solar_System_Simulator_Guide.pdf) explains all the physics and code for beginners |
+| 📘 **A 90+ page guide** | [`docs/Solar_System_Simulator_Guide.pdf`](docs/Solar_System_Simulator_Guide.pdf) explains all the physics and code for beginners |
 
 ## 📸 Screenshots
 
 | Saturn with its rings and moons | Jupiter and the Galilean moons |
 |---|---|
 | ![Saturn](docs/images/saturn.jpg) | ![Jupiter](docs/images/jupiter.jpg) |
-| **Earth and the Moon** | **The control panel** (press <kbd>H</kbd>) |
-| ![Earth](docs/images/earth.jpg) | ![Controls](docs/images/controls.jpg) |
+| **Earth and the Moon** | **The control panel** (press <kbd>H</kbd>; web view shown) |
+| ![Earth](docs/images/earth.jpg) | ![Controls](docs/images/web_controls.jpg) |
+| **TRAPPIST-1's planets, with its live light curve** | **TRAPPIST-1 e crossing its star, seen from Earth** |
+| ![TRAPPIST-1](docs/images/star_system.jpg) | ![A planet crossing its star](docs/images/transit_view.jpg) |
+| **Every 2026 trip to Mars** (porkchop plot) | |
+| ![Porkchop plot](docs/images/porkchop_2026.png) | |
 
 ## 🚀 Quick start
 
@@ -48,8 +56,26 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python main.py                      # opens the 3D view in your browser
-python check_accuracy.py            # tests the physics against NASA (no graphics)
+python main.py --viewer web         # the web view (Three.js): everything, including other stars
+python main.py                      # the classic view (VPython)
+```
+
+The first start downloads NASA's data, so it needs the internet and takes longer; after that the data is kept in `data/`.
+
+| | Classic view (VPython) | Web view (Three.js) |
+|---|:---:|:---:|
+| Solar System, moons, asteroid belt, Saturn's rings | ✅ | ✅ |
+| Experiments, real events, Physics lab, Mission planner, real sky | ✅ | ✅ |
+| Planet maps: Earth's clouds and city lights, the Moon's face... | | ✅ |
+| Other star systems and light curves | | ✅ |
+
+Without the 3D view, from the command line:
+
+```powershell
+python check_accuracy.py            # tests the physics against NASA
+python exoplanets.py TRAPPIST-1     # another star's planets, and whether their orbits are stable
+python transits.py TRAPPIST-1       # how that star dims as its planets cross it, next to NASA's numbers
+python nasa_api.py                  # what NASA's data looks like
 ```
 
 **Flying:** <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> thrust · <kbd>E</kbd>/<kbd>Q</kbd> up/down · arrows turn ·
@@ -65,7 +91,7 @@ flowchart LR
     B --> C["Newton's gravity<br/>a = G Σ m · r / |r|³"]
     C --> D["Velocity Verlet<br/>kick · drift · kick"]
     D --> C
-    D --> E["3D view<br/>VPython in the browser"]
+    D --> E["3D view in the browser<br/>VPython or Three.js"]
     D --> F["Accuracy check<br/>vs NASA"]
 ```
 
@@ -283,7 +309,7 @@ DT_HOURS = 1.0              # largest time step allowed. Made smaller automatica
 DAYS_PER_SECOND = 1.0       # starting animation speed (adjustable with the slider)
 
 # Which 3D view: "vpython" (the classic view, all panels) or "web" (the new
-# Three.js view in web/, being built up in phases). The command line wins:
+# Three.js view in web/, also all panels plus other stars). The command line wins:
 #     python main.py --viewer web
 VIEWER = "vpython"
 # ===========================================================================
@@ -299,32 +325,39 @@ VIEWER = "vpython"
 | [`camera.py`](camera.py) | a free-flying "spaceship" camera with inertia. | 321 |
 | [`check_accuracy.py`](check_accuracy.py) | is the simulator right? Measure it, don't eyeball it. | 119 |
 | [`data_sources.py`](data_sources.py) | real data from NASA, turned into Body objects. | 623 |
-| [`events.py`](events.py) | predict REAL astronomical events with our simulation and check | 356 |
+| [`events.py`](events.py) | predict REAL astronomical events with our simulation and check them against NASA's published answers. | 356 |
 | [`exoplanets.py`](exoplanets.py) | other stars' planets, from NASA's Exoplanet Archive, as Bodies. | 393 |
 | [`experiments.py`](experiments.py) | the "what if?" laboratory. | 300 |
-| [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), | 228 |
+| [`gravity_assist.py`](gravity_assist.py) | how spacecraft steal speed from planets ("slingshots"), checked against real missions. | 228 |
 | [`integrator.py`](integrator.py) | moving time forward by one small step `dt`. | 132 |
 | [`main.py`](main.py) | start the 3D Solar System. | 120 |
-| [`menus.py`](menus.py) | the choices shown in the sidebar menus, shared by both 3D views | 25 |
+| [`menus.py`](menus.py) | the choices shown in the sidebar menus, shared by both 3D views (visualize.py and web_view.py). | 25 |
 | [`mission_planner.py`](mission_planner.py) | plan a trip from Earth to Mars, then fly it. | 636 |
 | [`mission_view.py`](mission_view.py) | fly a spacecraft to Mars in the live 3D view. | 286 |
 | [`nasa_api.py`](nasa_api.py) | one simple doorway to NASA/JPL data on moons, asteroids and comets. | 502 |
-| [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a | 122 |
+| [`orbital_elements.py`](orbital_elements.py) | from the six numbers that describe an orbit to a position and velocity, by solving KEPLER'S EQUATION. | 122 |
 | [`physics.py`](physics.py) | Newtonian gravity for any number of bodies. | 215 |
 | [`physics_lab.py`](physics_lab.py) | three experiments behind the sidebar's "Physics lab" tab. | 283 |
-| [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you | 384 |
-| [`record_demo.py`](record_demo.py) | record one year of the REAL simulation for the project | 132 |
+| [`realsky.py`](realsky.py) | the REAL night sky: NASA's Milky Way and the ~9,100 stars you can see with the naked eye, each where it really is. | 384 |
+| [`record_demo.py`](record_demo.py) | record one year of the REAL simulation for the project website's 3D demo (the site/ folder). | 132 |
 | [`rings.py`](rings.py) | Saturn's rings, drawn from NASA's measured ring data. | 107 |
-| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py | 170 |
+| [`scene_scale.py`](scene_scale.py) | the drawing scales, shared by BOTH 3D views (visualize.py for VPython and web_view.py for the browser), so they draw the same picture. | 170 |
 | [`simulation.py`](simulation.py) | holds all the bodies and runs time forward. | 239 |
 | [`starfield.py`](starfield.py) | a background of distant stars (and a faint Milky Way band). | 94 |
-| [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, | 213 |
-| [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, | 151 |
+| [`swarm_view.py`](swarm_view.py) | draws crowds of thousands of asteroids (the asteroid belt, Jupiter's trojans) as clouds of dots. | 213 |
+| [`trails.py`](trails.py) | orbit trails that show about the last TWO orbits of each body, or (optionally) the full history. | 151 |
 | [`transits.py`](transits.py) | light curves: how a star dims when its planets cross in front of it. | 403 |
-| [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out | 269 |
+| [`ui_theme.py`](ui_theme.py) | restyles VPython's web page: full-window 3D view, a slide-out control sidebar, and a heads-up display (HUD) in the top-left corner. | 269 |
 | [`visualize.py`](visualize.py) | the 3D view, drawn with VPython (opens in a browser tab). | 1130 |
-| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does | 1263 |
+| [`web_view.py`](web_view.py) | the NEW 3D view: Python does the physics, the BROWSER does all the drawing with Three.js (the files in the web/ folder). | 1263 |
 <!-- /AUTO:MODULES -->
+
+| Folder | What's in it |
+|---|---|
+| [`web/`](web/) | the web view's browser side: scene, camera, trails, planet looks, light-curve graph |
+| [`site/`](site/) | the project website (Astro) with its recorded 3D demo |
+| [`docs/`](docs/) | the PDF guide, its source, and the scripts that build the guide and this README |
+| [`data/`](data/) | answers downloaded from NASA, kept so nothing is fetched twice |
 
 ## 🔄 This README updates itself
 
@@ -343,4 +376,6 @@ The blocks above marked as generated (statistics, architecture diagram, file tab
 - **NASA NSSDCA fact sheets:** planetary physical data, pole directions and [Saturn's rings](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html).
 - **Book:** *Moving Planets Around: An Introduction to N-Body Simulations Applied to Exoplanetary Systems* by J. Roa, A. S. Hamers, M. X. Cai
   and N. W. C. Leigh (MIT Press, 2020, open access), the course this project follows.
+- **The real sky:** NASA/Goddard Scientific Visualization Studio (Deep Star Maps 2020), ESA/Gaia/DPAC; Yale Bright Star Catalogue.
+- **Planet maps:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA mission images.
 - **3D graphics:** [VPython](https://vpython.org/) and [Three.js](https://threejs.org/); website built with [Astro](https://astro.build/).
