@@ -35,6 +35,7 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | 🌠 **The real sky** | NASA's Milky Way and the 9,096 stars of the Yale Bright Star Catalogue, each where it really is |
 | 🌌 **Other star systems** (web view) | TRAPPIST-1, TOI-178, 55 Cancri and five more from NASA's **Exoplanet Archive**: distant stars in their real sky directions; fly to one and its planets load (orbits from Kepler's third law, positions from transit times, the same Newtonian physics), with our own planets' orbits drawn alongside for scale |
 | 📉 **Light curves** (web view) | Watch another star dim as a planet crosses in front of it, the way most planets are found: a live brightness graph, a true-size view from Earth, and a two-year report next to NASA's numbers (TRAPPIST-1's dips agree to within 0.004 percentage points) |
+| 🛰️ **Live satellites** (web view) | Fly close to Earth and the view fades into the [Live Satellite Tracker](https://github.com/UM00/Live-Satellite-Tracker), a companion project: the ISS, Hubble and every Starlink where they are right now |
 | ✅ **Self-checking** | `check_accuracy.py` measures energy conservation and compares against NASA |
 | 📘 **A 90+ page guide** | [`docs/Solar_System_Simulator_Guide.pdf`](docs/Solar_System_Simulator_Guide.pdf) explains all the physics and code for beginners |
 
@@ -47,8 +48,8 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | ![Earth](docs/images/earth.jpg) | ![Controls](docs/images/web_controls.jpg) |
 | **TRAPPIST-1's planets, with its live light curve** | **TRAPPIST-1 e crossing its star, seen from Earth** |
 | ![TRAPPIST-1](docs/images/star_system.jpg) | ![A planet crossing its star](docs/images/transit_view.jpg) |
-| **Every 2026 trip to Mars** (porkchop plot) | |
-| ![Porkchop plot](docs/images/porkchop_2026.png) | |
+| **Every 2026 trip to Mars** (porkchop plot) | **Fly close to Earth: the Live Satellite Tracker** |
+| ![Porkchop plot](docs/images/porkchop_2026.png) | ![The satellite tracker inside the simulator](docs/images/satellite_portal.jpg) |
 
 ## 🚀 Quick start
 
@@ -67,7 +68,7 @@ The first start downloads NASA's data, so it needs the internet and takes longer
 | Solar System, moons, asteroid belt, Saturn's rings | ✅ | ✅ |
 | Experiments, real events, Physics lab, Mission planner, real sky | ✅ | ✅ |
 | Planet maps: Earth's clouds and city lights, the Moon's face... | | ✅ |
-| Other star systems and light curves | | ✅ |
+| Other star systems, light curves, live satellites | | ✅ |
 
 Without the 3D view, from the command line:
 
@@ -354,7 +355,7 @@ VIEWER = "vpython"
 
 | Folder | What's in it |
 |---|---|
-| [`web/`](web/) | the web view's browser side: scene, camera, trails, planet looks, light-curve graph |
+| [`web/`](web/) | the web view's browser side: scene, camera, trails, planet looks, light-curve graph, satellite portal |
 | [`site/`](site/) | the project website (Astro) with its recorded 3D demo |
 | [`docs/`](docs/) | the PDF guide, its source, and the scripts that build the guide and this README |
 | [`data/`](data/) | answers downloaded from NASA, kept so nothing is fetched twice |

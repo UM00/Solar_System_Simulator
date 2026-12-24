@@ -83,7 +83,7 @@
   <p>This document explains everything in this project: what each file does, the physics behind every
   line, and why it's built the way it is. It's also a general introduction to how solar system
   simulators work. You should be able to read it start to finish and then build one of your own.</p>
-  <p><b>Built:</b> 2026-12-11 22:42 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>0e46349</code> (plus uncommitted changes)</p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>85</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>exoplanets.py</code></td><td>393</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>502</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>record_demo.py</code></td><td>132</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>170</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>transits.py</code></td><td>403</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1263</td></tr></table>
+  <p><b>Built:</b> 2026-12-24 01:15 &nbsp;·&nbsp; <b>Code version:</b> git commit <code>caa4938</code></p><table class='small'><tr><th>File</th><th>Lines</th></tr><tr><td><code>body.py</code></td><td>85</td></tr><tr><td><code>camera.py</code></td><td>321</td></tr><tr><td><code>check_accuracy.py</code></td><td>119</td></tr><tr><td><code>data_sources.py</code></td><td>623</td></tr><tr><td><code>events.py</code></td><td>356</td></tr><tr><td><code>exoplanets.py</code></td><td>393</td></tr><tr><td><code>experiments.py</code></td><td>300</td></tr><tr><td><code>gravity_assist.py</code></td><td>228</td></tr><tr><td><code>integrator.py</code></td><td>132</td></tr><tr><td><code>main.py</code></td><td>120</td></tr><tr><td><code>menus.py</code></td><td>25</td></tr><tr><td><code>mission_planner.py</code></td><td>636</td></tr><tr><td><code>mission_view.py</code></td><td>286</td></tr><tr><td><code>nasa_api.py</code></td><td>502</td></tr><tr><td><code>orbital_elements.py</code></td><td>122</td></tr><tr><td><code>physics.py</code></td><td>215</td></tr><tr><td><code>physics_lab.py</code></td><td>283</td></tr><tr><td><code>realsky.py</code></td><td>384</td></tr><tr><td><code>record_demo.py</code></td><td>132</td></tr><tr><td><code>rings.py</code></td><td>107</td></tr><tr><td><code>scene_scale.py</code></td><td>170</td></tr><tr><td><code>simulation.py</code></td><td>239</td></tr><tr><td><code>starfield.py</code></td><td>94</td></tr><tr><td><code>swarm_view.py</code></td><td>213</td></tr><tr><td><code>trails.py</code></td><td>151</td></tr><tr><td><code>transits.py</code></td><td>403</td></tr><tr><td><code>ui_theme.py</code></td><td>269</td></tr><tr><td><code>visualize.py</code></td><td>1130</td></tr><tr><td><code>web_view.py</code></td><td>1263</td></tr></table>
   <p class="muted" style="font-size:9pt">The source of this PDF is <code>docs/source/guide.html</code>. Rebuild with
   <code>python docs/build_docs.py</code>. Appendix A (code reference) and Appendix B (current settings) are generated
   from the code at build time, so they always match the code.</p>
@@ -155,6 +155,8 @@
     <li class="tpart">Part XV: Other planetary systems</li>
     <li class="sub"><a href="#s46">46. Planets of other stars, from NASA's Exoplanet Archive</a></li>
     <li class="sub"><a href="#s47">47. Light curves: finding planets by their shadow</a></li>
+    <li class="tpart">Part XVI: Connected projects</li>
+    <li class="sub"><a href="#s48">48. The zoom portal to the Live Satellite Tracker</a></li>
     <li class="tpart">Appendices</li>
     <li class="sub"><a href="#appA">A. Code reference (generated from the code)</a></li>
     <li class="sub"><a href="#appB">B. Current settings (generated from main.py)</a></li>
@@ -1087,6 +1089,9 @@ laws (Section 46). <code>SYSTEMS</code> is the list offered in the web view; <co
 <p>How a star dims when its planets cross it (Section 47). <code>LightMeter</code> measures the brightness in a running simulation,
 <code>skip_to_transit</code> runs ahead to a planet's next crossing, <code>analyse</code> and <code>report_html</code> make the two-year report, and
 <code>timing_shifts</code> finds crossings that come early or late. <code>light.js</code> draws the live graph and the view from Earth.</p>
+
+<h3><code>web/portal.js</code>: the zoom portal</h3>
+<p>Fades the view into the Live Satellite Tracker, a separate project, when you fly close to Earth, and back again (Section 48).</p>
 
 <h3><code>menus.py</code>: the sidebar's menu choices</h3>
 <p>The Mars trips, the real flybys and the Physics lab's runs, written out once for both views. They live in their own tiny file so that
@@ -2447,6 +2452,47 @@ see.</p>
 the telescope and back, a planet that never crosses, the report, reloading the page, and changing stars.</p>
 </section>
 
+<section class="part">
+<div class="part-label">Part XVI</div>
+<h1>Connected projects</h1>
+
+<h2 id="s48">48. The zoom portal to the Live Satellite Tracker</h2>
+<p>The <b>Live Satellite Tracker</b> (<a href="https://um00.github.io/Live-Satellite-Tracker/">um00.github.io/Live-Satellite-Tracker</a>) is a
+separate project. It shows the ISS, Hubble and thousands of Starlinks where they are right now, and tells you when one will pass over you. In the
+web view, <b>fly close to Earth</b> (within 2.5 times its drawn radius) and the screen fades into the tracker. <b>← Back to the Solar System</b>
+(or Esc) fades back out, with the camera following Earth from a little way off. The sidebar's Display section has a tick box to switch the
+portal off, and a button to open it without flying there. Round other stars it isn't offered.</p>
+
+<img src="../images/satellite_portal.jpg" alt="The Live Satellite Tracker inside the simulator, with the Back button at the bottom" style="width:150mm">
+
+<h3>Why the satellites show today, not the simulation's date</h3>
+<p>The planets in this simulator follow Newton's gravity, and that stays accurate for years (Section 30). Satellites are different. A satellite
+400 km up still brushes the top of the atmosphere, and that drag slowly lowers its orbit by an amount that depends on how active the Sun is.
+The ISS also fires its engines every few weeks to climb back up. So a satellite's orbit data (published by CelesTrak) goes out of date within
+days, and the tracker downloads fresh data every two hours. Showing satellites at a simulated date months away would be guesswork, so the portal
+always shows the real present and says so on screen.</p>
+
+<h3>Joined, not merged</h3>
+<p>Both projects use the same 3D library (Three.js 0.170), the same Earth maps and even the same night-lights code. Rebuilding the tracker
+inside the simulator was still not worth it: the tracker is a finished program of its own, built with different tools (npm and Vite), and two
+copies would have to be kept in step forever. Instead the simulator shows the published tracker in an <b>iframe</b>, a web page inside a web page
+(<code>web/portal.js</code>). Each project keeps working, and is updated, on its own; an improvement to the tracker appears in the portal by itself.</p>
+<ul>
+  <li><b>Lazy.</b> Nothing of the tracker is loaded until the portal opens, and it is removed completely when you come back (it runs its own
+  3D view, which would otherwise keep the graphics card busy). While it covers the screen, the simulator stops drawing too.</li>
+  <li><b>Entering, not being inside.</b> As with the star systems (Section 46), the portal opens when you <i>enter</i> the zone round Earth. Coming
+  back puts you outside it, so it opens again only when you fly back in on purpose. It opens only when <i>you</i> fly in: not while the
+  camera rides along with something else or flies by itself. The browser test of the Mission planner found this: a spacecraft starts so close
+  to the drawn Earth that following it opened the portal in the middle of the launch.</li>
+  <li><b>Your location.</b> The tracker may ask where you are, to predict passes over you. It is the tracker's own question, and the answer stays in
+  your browser.</li>
+  <li><b>Internet.</b> The tracker and its satellite data are online. Without a connection the portal says so instead.</li>
+</ul>
+<p>Tested in a headless browser: the portal opened near Earth and the tracker loaded inside it. It stayed closed between 2.5 and 4 Earth radii,
+opened again after flying out and back in, and closed with Esc and with the button. With the tick box off it stayed closed, the button opened it
+on demand, and it was hidden round TRAPPIST-1. No errors.</p>
+</section>
+
 <!-- ============================== APPENDICES ============================== -->
 <section class="part">
 <div class="part-label">Appendix A</div>
@@ -2824,6 +2870,9 @@ VIEWER = "vpython"
 <p class="muted">Newest first. Each entry says what changed in the code and which chapters were updated.</p>
 <table>
   <tr><th style="width:18%">Date</th><th>Change</th></tr>
+  <tr><td>2026-12-24</td><td>The zoom portal: flying close to Earth in the web view fades into the Live Satellite Tracker (a separate project,
+  shown in an iframe at the real time now), with a way back. New <code>web/portal.js</code>; a tick box and a button in the Display section.
+  New Part XVI and Section 48; Section 26 and the contents updated.</td></tr>
   <tr><td>2026-12-11</td><td>README brought up to date: every feature, the web view, newer screenshots. Its file table now shows each file's whole
   first sentence instead of only the first line (<code>docs/build_readme.py</code>). Appendix B: the comment on <code>VIEWER</code> corrected.</td></tr>
   <tr><td>2026-12-10</td><td>Light curves: a new panel round other stars shows the star dimming as a planet crosses it (live graph, the next

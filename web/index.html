@@ -39,6 +39,16 @@
   <div id="scope" hidden>Looking from Earth: true sizes, seen by an impossibly good telescope.
     <button id="scope-exit">Leave (Esc)</button></div>
 
+  <!-- The zoom portal to the Live Satellite Tracker (portal.js): loaded only when it opens -->
+  <div id="portal" hidden>
+    <div class="portal-view"></div>
+    <div class="portal-bar">
+      <button id="portal-back">← Back to the Solar System</button>
+      <span>Live satellites, shown at the real time now (not the simulation's date): their orbits change too fast to predict months ahead.</span>
+    </div>
+    <p id="portal-status"></p>
+  </div>
+
   <button id="menu-button" title="Controls (H)">☰</button>
 
   <!-- Sidebar with all the controls -->
@@ -82,6 +92,8 @@
         <input id="glow" type="range" min="0" max="1.5" step="0.01" value="1">
       </label>
       <p id="realsky-status" class="note"></p>
+      <label class="check only-solar"><input id="portal-on" type="checkbox" checked> 🛰️ Live satellites when you fly close to Earth</label>
+      <div class="row only-solar"><button id="portal-open">Open the satellite tracker</button></div>
     </section>
 
     <!-- The four folding panels. Their menus are filled from the init message (panel_choices);

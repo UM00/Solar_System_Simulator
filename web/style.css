@@ -78,6 +78,18 @@ details.panel.sys { --tint: 143, 184, 255; }
 /* Round another star: the panels about OUR Solar System step aside (app.js sets data-system). */
 body:not([data-system="solar"]) details.panel.evt, body:not([data-system="solar"]) details.panel.mis { display: none; }
 body[data-system="solar"] .only-other, body[data-system="solar"] details.panel.lc { display: none; }
+body:not([data-system="solar"]) .only-solar { display: none; }
+/* The zoom portal: the tracker fills the window, fading in over the 3D view. */
+#portal { position: fixed; inset: 0; z-index: 6; background: #000; opacity: 0; transition: opacity 0.6s ease; }
+#portal.shown { opacity: 1; }
+#portal[hidden] { display: none; }
+.portal-view, .portal-view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.portal-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center;
+              max-width: min(760px, calc(100vw - 28px)); padding: 6px 8px 6px 6px; border-radius: 12px; font-size: 12px;
+              color: var(--dim); border: 1px solid var(--edge); background: var(--glass); backdrop-filter: blur(8px); }
+.portal-bar button { white-space: nowrap; color: var(--accent); }
+#portal-status { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 15px; color: var(--dim); }
+#portal-status a { color: var(--accent); }
 details.panel.lc { --tint: 255, 217, 168; }
 #light { position: fixed; left: 16px; bottom: 16px; width: min(620px, calc(100vw - 32px)); z-index: 1; padding: 8px 12px;
          border-radius: 12px; border: 1px solid var(--edge); background: var(--glass); }

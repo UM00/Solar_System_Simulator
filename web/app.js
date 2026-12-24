@@ -15,6 +15,7 @@ import { FlyCamera } from './camera.js';
 import { Trails } from './trails.js';
 import { SolarBodies, srgb } from './bodies.js';
 import { LightGraph, Telescope } from './light.js';
+import { Portal } from './portal.js';
 import { dotMaterial, loadTexture, setAnisotropy, starMarker, starMaterial } from './looks.js';
 
 const FRAME_HEADER = 6;          // time, days/s, paused, body count, asteroid count, generation (see web_view.frame_message)
@@ -135,6 +136,7 @@ function resetScene() {
   while (follow.options.length > 1) follow.remove(1);      // keep "(free flight)"
   setScope(false);
   lightState({ on: false });
+  portal.armed = null;            // a new scene: don't open just because the camera starts near Earth
   fly.stopFollowing();
   following = null;
   latest = lastApplied = null;
@@ -548,6 +550,22 @@ $('system').onchange = (e) => {
   if (m && m.key !== system.key) arriving = { key: m.key, name: m.key === 'solar' ? 'the Solar System' : m.name, since: performance.now() };
   send({ cmd: 'system', key: e.target.value });
 };
+// The zoom portal to the Live Satellite Tracker (portal.js)
+const portal = new Portal($('portal'));
+portal.onOpen = () => { fly.stopFollowing(); following = null; $('follow').value = ''; };
+portal.onClose = () => {
+  const earth = bodies.get('Earth');
+  if (earth) {          // step back from Earth, then ride along with it (it moves a whole
+    fly.pos.copy(portal.backOut(fly.pos, earth));      // Earth-width a second at 1 day/s)
+    fly.vel.set(0, 0, 0);
+    [fly.yaw, fly.pitch] = fly.anglesTowards(earth.pos);
+    followBody('Earth');
+  }
+  portal.armed = false;  // reopens only after you've flown away and back in
+};
+$('portal-on').onchange = (e) => { portal.enabled = e.target.checked; };
+$('portal-open').onclick = () => { portal.armed = false; portal.enter(); };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') portal.close(); });
 // Light curves
 $('lc-report').onclick = () => send({ cmd: 'lcreport' });
 $('lc-crossing').onclick = () => send({ cmd: 'lccrossing', name: $('lc-planet').value });
@@ -654,6 +672,10 @@ function frame(now) {
     else {
       fly.update(dt, flyTargets);
       checkApproach(now);
+      // Only when YOU fly in: not while riding along with something else (a spacecraft
+      // leaving Earth, the Moon) or during an automatic flight (Overview, Follow).
+      const flying = !fly.flight && (!following || following === 'Earth');
+      if (system.key === 'solar') portal.check(camera.position, bodies.get('Earth'), flying);
     }
     lightGraph.draw(simTime, daysPerSecond);
     sky.position.copy(camera.position);
@@ -664,14 +686,14 @@ function frame(now) {
     placeMarkerLabels();
     updateHud();
   }
-  renderer.render(scene, camera);
+  if (!portal.covering) renderer.render(scene, camera);   // hidden under the tracker: don't draw
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // For automated tests: a small read-only peek at the state.
 window.__solar = {
-  bodies, camera, fly, markers, scope, lightGraph, get system() { return system.key; }, get arriving() { return arriving; },
+  bodies, camera, fly, markers, scope, portal, lightGraph, get system() { return system.key; }, get arriving() { return arriving; },
   get simTime() { return simTime; }, get following() { return following; },
   realSkyPicture: () => !!(realSky && realSky.glowSphere.material.map),
 };
