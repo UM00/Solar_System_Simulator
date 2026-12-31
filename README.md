@@ -9,6 +9,10 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 **🌐 Website with a 3D demo you can fly through:** [um00.github.io/Solar_System_Simulator](https://um00.github.io/Solar_System_Simulator/)
 (a recorded year of the real simulation, built with Astro from [`site/`](site/)).
 
+**🛰️ Companion project:** [Live Satellite Tracker](https://um00.github.io/Live-Satellite-Tracker/)
+([code](https://github.com/UM00/Live-Satellite-Tracker)): the ISS, Hubble and every Starlink where they are right now.
+Fly close to Earth in the web view and it opens inside the simulator ([more below](#️-companion-project-live-satellite-tracker)).
+
 ![Inner Solar System with the asteroid belt](docs/images/overview.jpg)
 
 <!-- AUTO:STATS -->
@@ -50,6 +54,31 @@ The planets, moons, asteroid belt and Saturn's rings all start from **NASA/JPL's
 | ![TRAPPIST-1](docs/images/star_system.jpg) | ![A planet crossing its star](docs/images/transit_view.jpg) |
 | **Every 2026 trip to Mars** (porkchop plot) | **Fly close to Earth: the Live Satellite Tracker** |
 | ![Porkchop plot](docs/images/porkchop_2026.png) | ![The satellite tracker inside the simulator](docs/images/satellite_portal.jpg) |
+
+## 🛰️ Companion project: Live Satellite Tracker
+
+This simulator follows the planets for years with Newton's gravity. Its sister project zooms in on Earth and follows what's in orbit
+around it **today**.
+
+**[▶ Open it](https://um00.github.io/Live-Satellite-Tracker/)** · **[Code](https://github.com/UM00/Live-Satellite-Tracker)**
+
+- 🌍 **A live 3D globe** with the ISS, Tiangong, Hubble and about 11,000 Starlinks where they are right now
+- 🔭 **Passes over you**, in plain words: *"05:40, look south-east, as bright as Venus"*, with a chart of your sky
+- ☀️ **The ISS crossing the Sun or the Moon**, and how far to travel to see it
+- 🔎 **Any object in orbit**, found by name or catalogue number, down to old rocket stages
+- 💥 **Close approaches** between satellites, with a live countdown
+
+**How they connect.** In this simulator's web view (`python main.py --viewer web`), fly close to Earth and the screen fades into the
+tracker; **← Back to the Solar System** (or <kbd>Esc</kbd>) brings you back, following Earth. The two stay separate programs, joined only by
+the tracker's web address ([`web/portal.js`](web/portal.js)), so each keeps working and is updated on its own. The tick box
+"🛰️ Live satellites when you fly close to Earth" in the Display section switches the portal off.
+
+**Why "right now" and not the simulation's date.** Planets follow Newton's laws, which stay accurate for years. Satellites also feel the top
+of the atmosphere, and the ISS fires its engines now and then, so their orbit data ([CelesTrak](https://celestrak.org)) is only good for a few
+days. The tracker uses **SGP4**, the standard formula for predicting satellites from that data, and always shows the real present.
+
+**What they share.** Both draw with Three.js 0.170 and use the same Earth maps. The tracker's sidereal time (how far Earth has turned),
+its night-lights and air shaders, and its star catalogue all started in this project.
 
 ## 🚀 Quick start
 
@@ -373,6 +402,8 @@ The blocks above marked as generated (statistics, architecture diagram, file tab
 
 - **NASA / JPL Solar System Dynamics:** [Horizons](https://ssd.jpl.nasa.gov/horizons/) (positions), [Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) (asteroids),
   [Planetary Satellite Physical Parameters](https://ssd.jpl.nasa.gov/sats/phys_par/) (moons), DE440 GM values.
+- **Live satellites** (in the companion tracker): orbit data and close approaches from [CelesTrak](https://celestrak.org) (Dr. T.S. Kelso),
+  SGP4 from [satellite.js](https://github.com/shashwatak/satellite-js).
 - **NASA Exoplanet Archive** (Caltech/IPAC): [planets of other stars](https://exoplanetarchive.ipac.caltech.edu/) (the `pscomppars` table).
 - **NASA NSSDCA fact sheets:** planetary physical data, pole directions and [Saturn's rings](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html).
 - **Book:** *Moving Planets Around: An Introduction to N-Body Simulations Applied to Exoplanetary Systems* by J. Roa, A. S. Hamers, M. X. Cai
